@@ -167,7 +167,7 @@ section("pointer", function()
 end)
 
 section("animation", function()
-	wm.set_animation(100, "ease_in_out")
+	wm.set_curve(100, "ease_in_out")
 end)
 
 section("prompt keys", function()

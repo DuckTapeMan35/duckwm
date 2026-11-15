@@ -270,6 +270,7 @@ pub fn focus(s: *State, h: ?types.WindowHandle) bool {
 
 /// End of core's turn: what it asked for, as one transaction.
 pub fn commit(s: *State) void {
+    if (s.in_flight) return;
     if (!s.dirty and s.focus == null) return;
     const manager = s.manager orelse return;
     const tx = manager.transaction() catch return;
@@ -293,6 +294,7 @@ pub fn commit(s: *State) void {
         tx.focus(if (w) |x| x.obj else null);
     }
     tx.commit();
+    s.in_flight = true;
     s.dirty = false;
     s.focus = null;
 }
@@ -548,6 +550,7 @@ fn find(states: []const types.WindowState, h: types.WindowHandle) ?types.WindowS
 
 /// A transaction is done with once wayluck answers.
 fn tx_listener(tx: *wayluck.WmTransactionV1, event: wayluck.WmTransactionV1.Event, s: *State) void {
+    s.in_flight = false;
     switch (event) {
         .applied => {},
         // A window closed before wayluck got it, say: none of it was

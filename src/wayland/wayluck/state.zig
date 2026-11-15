@@ -57,6 +57,9 @@ pub const State = struct {
     fullscreen: ?types.WindowHandle = null,
     /// The scene, a raise or a border changed since the last commit.
     dirty: bool = false,
+    /// A transaction wayluck hasn't answered yet: the next waits for it, so
+    /// it's never cut short (shown before its windows have redrawn).
+    in_flight: bool = false,
     /// Focus to give, if core changed it.
     focus: ?struct { to: ?types.WindowHandle } = null,
     raise_clock: u64 = 0,
