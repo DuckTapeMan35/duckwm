@@ -121,7 +121,7 @@ pub const State = struct {
     repeat_next_ms: i64 = 0,
 
     // Animations.
-    anim: types.Animation = .{},
+    anim: types.Curve = .{},
     /// Some window is mid-animation: keep requesting frames.
     animating: bool = false,
     last_frame_ms: i64 = 0,

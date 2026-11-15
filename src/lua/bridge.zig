@@ -215,7 +215,7 @@ fn arg_error_text(err: anyerror) []const u8 {
 }
 
 /// Commands whose Lua function is a hand-written wrapper.
-const wrapped_in_lua = [_][]const u8{ "get_layout", "set_animation" };
+const wrapped_in_lua = [_][]const u8{ "get_layout", "set_curve" };
 
 /// Commands with no wm.<name> in Lua, because Lua has a better way to do them:
 /// wm.bind takes a function (lua/input.zig), not a list of commands.

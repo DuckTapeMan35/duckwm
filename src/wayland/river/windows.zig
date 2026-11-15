@@ -244,7 +244,7 @@ pub fn displayed(s: *const State, w: *const Window, now: i64) Shown {
     if (!w.anim_active or s.anim.duration_ms == 0) return .{ .pos = w.want_pos, .size = w.want_size };
     const t: f32 = if (w.anim_start_ms == 0) 0 else @min(1.0, @as(f32, @floatFromInt(now - w.anim_start_ms)) /
         @as(f32, @floatFromInt(s.anim.duration_ms)));
-    const e = ease(&s.anim.curve, t);
+    const e = ease(&s.anim.table, t);
     return .{
         .pos = .{ .x = lerp(w.anim_from_pos.x, w.want_pos.x, e), .y = lerp(w.anim_from_pos.y, w.want_pos.y, e) },
         .size = .{
@@ -254,10 +254,10 @@ pub fn displayed(s: *const State, w: *const Window, now: i64) Shown {
     };
 }
 
-pub fn ease(curve: *const types.CurveTable, t: f32) f32 {
+pub fn ease(table: *const types.CurveTable, t: f32) f32 {
     const pos = std.math.clamp(t, 0, 1) * types.curve_samples;
     const i: usize = @intFromFloat(@floor(pos));
-    if (i >= types.curve_samples) return curve[types.curve_samples];
+    if (i >= types.curve_samples) return table[types.curve_samples];
     const f = pos - @floor(pos);
-    return curve[i] + (curve[i + 1] - curve[i]) * f;
+    return table[i] + (table[i + 1] - table[i]) * f;
 }

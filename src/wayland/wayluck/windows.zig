@@ -416,10 +416,12 @@ fn place_window(
     fullscreen: bool,
     restack: bool,
 ) void {
+    // Going fullscreen, or back (not its first placing): there at once.
+    const toggling = w.sent.fullscreen != null and w.sent.fullscreen.? != fullscreen;
     if (restack) {
         tx.place(scene, w.obj, rect.x, rect.y, @intCast(rect.width), @intCast(rect.height));
         // Being dragged: it follows the pointer, not animated.
-        if (st.interactive) tx.instant(w.obj);
+        if (st.interactive or toggling) tx.instant(w.obj);
         s.place_clock += 1;
         w.sent.at = .{ .scene = scene, .rect = rect, .order = s.place_clock };
     }
@@ -472,15 +474,22 @@ pub fn set_blur(s: *State, passes: u32, offset: f32) void {
 /// How windows move to where they're placed: wayluck draws them on their
 /// way there, over a.duration_ms, along a's curve (core's table, at evenly
 /// spaced times, sent as it is). A duration of 0: they don't move.
-pub fn set_animation(s: *State, a: types.Animation) void {
+pub fn set_curve(s: *State, a: types.Curve) void {
     const manager = s.manager orelse return;
-    var curve = a.curve;
+    var curve = a.table;
     var array: wl.Array = .{
         .size = @sizeOf(types.CurveTable),
         .alloc = @sizeOf(types.CurveTable),
         .data = &curve,
     };
-    manager.setAnimation(a.duration_ms, &array);
+    manager.setCurve(a.duration_ms, &array);
+}
+
+/// How windows move to where they're placed: as a spring, until set_curve.
+pub fn set_spring(s: *State, spring: types.Spring) void {
+    const manager = s.manager orelse return;
+    const fixed = wayland.client.wl.Fixed;
+    manager.setSpring(fixed.fromDouble(spring.stiffness), fixed.fromDouble(spring.damping));
 }
 
 /// The outlines on o, in its scene, relative to its corner (all of them:

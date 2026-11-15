@@ -1486,11 +1486,21 @@ pub const entries = [_]ApiEntry{
     },
     .{
         .category = "Appearance",
-        .name = "set_animation",
-        .desc = "Set animation duration and curve (river and wayluck)",
+        .name = "set_curve",
+        .desc = "Set how windows move: over duration_ms, along a curve (river and wayluck)",
         .params = &.{
             .{ .name = "duration_ms", .typ = "integer" },
             .{ .name = "curve", .typ = "string|number[]|fun(t: number): number" },
+        },
+        .ret = "nil",
+    },
+    .{
+        .category = "Appearance",
+        .name = "set_spring",
+        .desc = "Move windows as a spring instead of along a curve, until set_curve is called again. Stiffness (0 or more) is how hard it pulls; damping (above 0) is how much it slows: 1 arrives without overshooting, less bounces, more creeps in. Only on wayluck: other backends ignore it.",
+        .params = &.{
+            .{ .name = "stiffness", .typ = "number" },
+            .{ .name = "damping", .typ = "number" },
         },
         .ret = "nil",
     },

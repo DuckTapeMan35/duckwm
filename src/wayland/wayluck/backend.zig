@@ -357,8 +357,12 @@ pub const Backend = struct {
         sharing.offer(self.state, offers);
     }
 
-    pub fn set_animation(self: *Backend, a: types.Animation) void {
-        windows.set_animation(self.state, a);
+    pub fn set_curve(self: *Backend, a: types.Curve) void {
+        windows.set_curve(self.state, a);
+    }
+
+    pub fn set_spring(self: *Backend, spring: types.Spring) void {
+        windows.set_spring(self.state, spring);
     }
 
     pub fn set_blur(self: *Backend, passes: u32, offset: f32) void {

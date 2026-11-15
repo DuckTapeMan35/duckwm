@@ -342,13 +342,20 @@ pub fn force_rgb_frames(wm: *WM, args: Args(.force_rgb_frames), _: Allocator) !V
 }
 
 // ---- animation ----
-pub fn set_animation(wm: *WM, args: Args(.set_animation), _: Allocator) !Value {
-    const curve = if (args.curve) |c| switch (c) {
+pub fn set_curve(wm: *WM, args: Args(.set_curve), _: Allocator) !Value {
+    const table = if (args.curve) |c| switch (c) {
         .preset => |p| animation.preset(p),
         .bezier => |b| try animation.bezier(b.x1, b.y1, b.x2, b.y2),
         .samples => |s| try animation.from_samples(s.values),
     } else animation.preset(.ease_out);
-    wm.backend.set_animation(.{ .duration_ms = args.duration_ms, .curve = curve });
+    wm.backend.set_curve(.{ .duration_ms = args.duration_ms, .table = table });
+    return .nil;
+}
+
+pub fn set_spring(wm: *WM, args: Args(.set_spring), _: Allocator) !Value {
+    // wayluck would end the connection over these (invalid_spring).
+    if (!(args.stiffness >= 0) or !(args.damping > 0)) return error.InvalidArgument;
+    wm.backend.set_spring(.{ .stiffness = @floatCast(args.stiffness), .damping = @floatCast(args.damping) });
     return .nil;
 }
 

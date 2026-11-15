@@ -460,9 +460,15 @@ pub const Backend = struct {
     }
 
     /// Animations on X belong to a compositor; nothing to do here yet.
-    pub fn set_animation(self: *Backend, a: types.Animation) void {
+    pub fn set_curve(self: *Backend, a: types.Curve) void {
         _ = self;
         _ = a;
+    }
+
+    // Same as curve.
+    pub fn set_spring(self: *Backend, spring: types.Spring) void {
+        _ = self;
+        _ = spring;
     }
 
     pub fn poll_timeout(self: *const Backend) i32 {

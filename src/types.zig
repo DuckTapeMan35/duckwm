@@ -363,10 +363,15 @@ pub const linear_curve: CurveTable = blk: {
     break :blk t;
 };
 
-pub const Animation = struct {
+pub const Curve = struct {
     /// 0 disables animations.
     duration_ms: u32 = 0,
-    curve: CurveTable = linear_curve,
+    table: CurveTable = linear_curve,
+};
+
+pub const Spring = struct {
+    stiffness: f32,
+    damping: f32,
 };
 
 /// A modifier(+button) combination the WM wants to intercept. null button = any button.

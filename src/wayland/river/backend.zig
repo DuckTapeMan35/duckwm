@@ -456,13 +456,19 @@ pub const Backend = struct {
         keyboard.set_layout_index(self.state, index);
     }
 
-    pub fn set_animation(self: *Backend, a: types.Animation) void {
+    pub fn set_curve(self: *Backend, a: types.Curve) void {
         const s = self.state;
         s.anim = a;
         if (a.duration_ms == 0) {
             var it = s.windows.valueIterator();
             while (it.next()) |wp| wp.*.anim_active = false;
         }
+    }
+
+    /// Springs are wayluck's; nothing to do here.
+    pub fn set_spring(self: *Backend, spring: types.Spring) void {
+        _ = self;
+        _ = spring;
     }
 
     /// While animating, wake up in time for the next frame.

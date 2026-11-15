@@ -816,3 +816,14 @@ test "layer surfaces: rules hear of them, by namespace, and set their look" {
     try std.testing.expectEqual(@as(u32, 0), wallpaper.corners);
     try std.testing.expect(wallpaper.shadow == null);
 }
+
+test "set_spring reaches the backend; a spring wayluck would refuse doesn't" {
+    var h = try Harness.init(std.testing.allocator,
+        \\wm.set_spring(400, 0.5)
+        \\assert(not pcall(wm.set_spring, 400, 0), "no damping")
+        \\assert(not pcall(wm.set_spring, -1, 1), "negative stiffness")
+        \\assert(not pcall(wm.set_spring, 0/0, 1), "not a number")
+    );
+    defer h.deinit();
+    try std.testing.expectEqual(types.Spring{ .stiffness = 400, .damping = 0.5 }, h.backend().spring.?);
+}

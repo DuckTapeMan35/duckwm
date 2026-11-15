@@ -281,7 +281,7 @@ pub const CommandId = enum(u32) {
     set_indicator_color = 621,
     set_node_indicator = 622,
     clear_node_indicator = 623,
-    set_animation = 624,
+    set_curve = 624,
     message = 625,
     set_corner_radius = 626,
     set_shadow = 627,
@@ -295,6 +295,7 @@ pub const CommandId = enum(u32) {
     set_layer_corners = 635,
     set_layer_shadow = 636,
     set_layer_blur = 637,
+    set_spring = 638,
 
     // workspaces: 700-799
     switch_to_workspace = 700,
@@ -561,7 +562,7 @@ pub const Command = union(CommandId) {
     set_node_indicator: struct { id: NodeId, side: Side }, // 622
     clear_node_indicator: One, // 623
     // animation: null curve is ease_out; duration 0 turns animation off
-    set_animation: struct { duration_ms: u32, curve: ?Curve }, // 624
+    set_curve: struct { duration_ms: u32, curve: ?Curve }, // 624
     /// Text in the input bar for timeout_ms (0: 3s).
     message: struct { text: []const u8, timeout_ms: u32 }, // 625
     set_corner_radius: struct { radius: u32 }, // 626
@@ -576,6 +577,7 @@ pub const Command = union(CommandId) {
     set_layer_corners: struct { id: NodeId, radius: u32 }, // 635
     set_layer_shadow: struct { id: NodeId, blur: u32, spread: i32, x: i32, y: i32, color: u32 }, // 636
     set_layer_blur: struct { id: NodeId, blur: Blur }, // 637
+    set_spring: struct { stiffness: f64, damping: f64 }, // 638
 
     // workspaces
     switch_to_workspace: struct { index: u32 }, // 700

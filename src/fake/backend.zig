@@ -35,6 +35,7 @@ pub const Backend = struct {
     fullscreen: ?types.WindowHandle = null,
     outlines: std.ArrayListUnmanaged(types.Outline) = .empty,
     focused: ?types.WindowHandle = null,
+    spring: ?types.Spring = null,
     error_shown: bool = false,
 
     /// How many workspaces core published, and which is current.
@@ -375,9 +376,13 @@ pub const Backend = struct {
         _ = offers;
     }
 
-    pub fn set_animation(self: *Backend, a: types.Animation) void {
+    pub fn set_curve(self: *Backend, a: types.Curve) void {
         _ = self;
         _ = a;
+    }
+
+    pub fn set_spring(self: *Backend, spring: types.Spring) void {
+        self.spring = spring;
     }
 
     pub fn set_blur(self: *Backend, passes: u32, offset: f32) void {
