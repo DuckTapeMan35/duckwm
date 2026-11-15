@@ -496,7 +496,7 @@ message Curve {
   }
 }
 
-message SetAnimation {
+message SetCurve {
   uint32 duration_ms = 1;
   optional Curve curve = 2;
 }
@@ -566,6 +566,11 @@ message SetLayerShadow {
 message SetLayerBlur {
   uint32 id = 1;
   Blur blur = 2;
+}
+
+message SetSpring {
+  double stiffness = 1;
+  double damping = 2;
 }
 
 message SwitchToWorkspace {
@@ -1013,7 +1018,7 @@ message Command {
     SetIndicatorColor set_indicator_color = 621;
     SetNodeIndicator set_node_indicator = 622;
     One clear_node_indicator = 623;
-    SetAnimation set_animation = 624;
+    SetCurve set_curve = 624;
     Message message = 625;
     SetCornerRadius set_corner_radius = 626;
     SetShadow set_shadow = 627;
@@ -1027,6 +1032,7 @@ message Command {
     SetLayerCorners set_layer_corners = 635;
     SetLayerShadow set_layer_shadow = 636;
     SetLayerBlur set_layer_blur = 637;
+    SetSpring set_spring = 638;
     SwitchToWorkspace switch_to_workspace = 700;
     SendToWorkspace send_to_workspace = 701;
     One enter_workspace_by_id = 702;

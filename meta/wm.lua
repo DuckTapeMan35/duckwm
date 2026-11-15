@@ -872,10 +872,15 @@ function wm.clear_node_focused_border_color(id) end
 ---@param id integer
 function wm.clear_node_unfocused_border_color(id) end
 
---- Set animation duration and curve (river and wayluck)
+--- Set how windows move: over duration_ms, along a curve (river and wayluck)
 ---@param duration_ms integer
 ---@param curve string|number[]|fun(t: number): number
-function wm.set_animation(duration_ms, curve) end
+function wm.set_curve(duration_ms, curve) end
+
+--- Move windows as a spring instead of along a curve, until set_curve is called again. Stiffness (0 or more) is how hard it pulls; damping (above 0) is how much it slows: 1 arrives without overshooting, less bounces, more creeps in. Only on wayluck: other backends ignore it.
+---@param stiffness number
+---@param damping number
+function wm.set_spring(stiffness, damping) end
 
 --- Set the indicator color shared by every node. Indicators already shown are recolored immediately.
 ---@param color integer
