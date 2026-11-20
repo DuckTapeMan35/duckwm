@@ -81,28 +81,37 @@ pub fn resolve(wm: *WM, g: *Graph) anyerror!void {
         }
     }
 
-    // Step 1: revert tiled nodes to relative coordinates
+    // clamp floating windows to workarea
+    if (g.resolved and (work.x != g.work_x or work.y != g.work_y)) {
+        for (g.nodes.items) |node| if (node.floating) {
+            node.x += work.x - g.work_x;
+            node.y += work.y - g.work_y;
+        };
+    }
+
+    // revert tiled nodes to relative coordinates
     for (g.nodes.items) |node| {
         if (node.floating) continue;
         node.x -= g.work_x;
         node.y -= g.work_y;
     }
 
-    // Step 2: run the layout solver in the relative coordinate space
+    // run the layout solver in the relative coordinate space
     const solve_width = if (g.virtual_width > work.width) g.virtual_width else work.width;
     const solve_height = if (g.virtual_height > work.height) g.virtual_height else work.height;
     try g.solve(solve_width, solve_height);
 
-    // Step 3: apply the new offset to tiled nodes
+    // apply the new offset to tiled nodes
     for (g.nodes.items) |node| {
         if (node.floating) continue;
         node.x += work.x;
         node.y += work.y;
     }
 
-    // Step 4: remember the offset for the next call
+    // remember the offset for the next call
     g.work_x = work.x;
     g.work_y = work.y;
+    g.resolved = true;
 
     // Top down: each group inside the rectangle just solved for it.
     for (g.nodes.items) |node| {

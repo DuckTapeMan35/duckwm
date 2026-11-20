@@ -133,8 +133,8 @@ pub const Backend = struct {
         ewmh.work_area(self, area);
     }
 
-    pub fn publish_workspaces(self: *const Backend, count: u32, current: u32) void {
-        ewmh.workspaces(self, count, current);
+    pub fn publish_workspaces(self: *const Backend, list: []const types.PublishedWorkspace, current: u32) void {
+        ewmh.workspaces(self, @intCast(list.len), current);
     }
 
     pub fn publish_window_list(self: *const Backend, handles: []const types.WindowHandle) void {

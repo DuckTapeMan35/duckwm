@@ -351,6 +351,7 @@ pub const Graph = struct {
     pan_y: i32 = 0,
     work_x: i32 = 0,
     work_y: i32 = 0,
+    resolved: bool = false,
     zoom: f64 = 1.0,
     pan_disabled: bool = false,
     fullscreen_node: ?*Node = null,

@@ -150,8 +150,8 @@ pub const Backend = struct {
         _ = r;
     }
 
-    pub fn publish_workspaces(self: *const Backend, count: u32, current: u32) void {
-        workspaces.publish(self.state, count, current);
+    pub fn publish_workspaces(self: *const Backend, list: []const types.PublishedWorkspace, current: u32) void {
+        workspaces.publish(self.state, list, current);
     }
 
     /// wayluck lists windows itself.

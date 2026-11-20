@@ -250,11 +250,26 @@ fn by_id(wm: *WM, a: *Node, b: *Node) bool {
     return id_a < id_b;
 }
 
+/// The workspaces published alongside those in parent, in order
+fn published_with(wm: *WM, parent: *Graph, out: *std.ArrayListUnmanaged(*Node)) !void {
+    const is_root = for (wm.outputs.items) |o| {
+        if (&o.root == parent) break true;
+    } else false;
+    if (!is_root) return sorted_workspaces(wm, parent, out);
+    out.clearRetainingCapacity();
+    var each: std.ArrayListUnmanaged(*Node) = .empty;
+    defer each.deinit(wm.allocator);
+    for (wm.outputs.items) |o| {
+        try sorted_workspaces(wm, &o.root, &each);
+        try out.appendSlice(wm.allocator, each.items);
+    }
+}
+
 /// The workspace published as index (sync_workspace_state).
 pub fn published_workspace(wm: *WM, index: u32) ?*Node {
     var list: std.ArrayListUnmanaged(*Node) = .empty;
     defer list.deinit(wm.allocator);
-    sorted_workspaces(wm, published_parent(wm), &list) catch return null;
+    published_with(wm, published_parent(wm), &list) catch return null;
     return if (index < list.items.len) list.items[index] else null;
 }
 
@@ -272,17 +287,26 @@ pub fn sync_workspace_state(wm: *WM) void {
     wm.backend.publish_window_list(client_list.items);
 }
 
-/// How many workspaces there are (at the current one's level), and which is current.
+/// The workspaces at the current one's level (at the top, every output's),
+/// each with its output and whether it's on screen, and which is current.
 fn publish_workspaces(wm: *WM) void {
     var list: std.ArrayListUnmanaged(*Node) = .empty;
     defer list.deinit(wm.allocator);
-    sorted_workspaces(wm, published_parent(wm), &list) catch return;
+    published_with(wm, published_parent(wm), &list) catch return;
+    var published: std.ArrayListUnmanaged(types.PublishedWorkspace) = .empty;
+    defer published.deinit(wm.allocator);
     var current: u32 = 0;
     for (list.items, 0..) |node, i| {
-        if (node.content.workspace == wm.current_graph) current = @intCast(i);
+        const ws = node.content.workspace;
+        if (ws == wm.current_graph) current = @intCast(i);
+        const p: types.PublishedWorkspace = .{ .output = ws.output, .shown = output.is_visible(wm, ws) };
+        published.append(wm.allocator, p) catch return;
     }
-    const count: u32 = @intCast(list.items.len);
-    wm.backend.publish_workspaces(@max(count, 1), current);
+    // None yet: still one, shown, so pagers have a desktop.
+    if (published.items.len == 0) {
+        published.append(wm.allocator, .{ .output = wm.output.id, .shown = true }) catch return;
+    }
+    wm.backend.publish_workspaces(published.items, current);
 }
 
 pub fn sync_window_workspace(wm: *WM, win: types.WindowHandle) void {
@@ -297,7 +321,7 @@ pub fn sync_window_workspace(wm: *WM, win: types.WindowHandle) void {
 
     var list: std.ArrayListUnmanaged(*Node) = .empty;
     defer list.deinit(wm.allocator);
-    sorted_workspaces(wm, parent_graph, &list) catch return;
+    published_with(wm, parent_graph, &list) catch return;
     for (list.items, 0..) |n, i| if (n.content.workspace == owner) {
         return wm.backend.publish_window_workspace(win, @intCast(i));
     };

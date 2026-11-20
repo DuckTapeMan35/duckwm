@@ -92,7 +92,10 @@ pub fn sync(wm: *WM) !void {
             changed = true;
         }
     }
-    if (changed) subscriptions.queue(wm, .{ .topic = .outputs });
+    if (changed) {
+        subscriptions.queue(wm, .{ .topic = .outputs });
+        navigation.sync_workspace_state(wm);
+    }
     wm.screen_width = wm.output.rect.width;
     wm.screen_height = wm.output.rect.height;
     // Outputs renamed (river names them late) or workspaces moved to another.
@@ -258,6 +261,8 @@ pub fn focus(wm: *WM, o: *Output) void {
     wm.journal.external(undo_focus, wm, @intFromPtr(prev));
     // Its windows may have moved since its focus edges were built (sent here, resized).
     wm.rebuild_focus_edges() catch {};
+    // The current workspace is another monitor's now.
+    navigation.sync_workspace_state(wm);
 }
 
 /// After switching outputs: focus what was focused there last, or its top-left

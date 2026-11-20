@@ -2,6 +2,7 @@ const std = @import("std");
 const types = @import("types");
 const graph_mod = @import("graph");
 const navigation = @import("navigation.zig");
+const output = @import("output.zig");
 
 const Node = graph_mod.Node;
 const WM = @import("core.zig").WM;
@@ -33,6 +34,7 @@ pub fn activate(wm: *WM, h: types.WindowHandle) void {
 /// Show the workspace published as index, as switching to it does.
 pub fn workspace(wm: *WM, index: u32) void {
     const node = navigation.published_workspace(wm, index) orelse return;
+    if (output.of(wm, node.content.workspace)) |o| output.focus(wm, o);
     if (node.content.workspace == wm.current_graph) return;
     wm.journal.set(wm, "previous_graph", wm.current_graph);
     wm.enter_workspace(node) catch {};

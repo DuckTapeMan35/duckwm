@@ -40,6 +40,7 @@ pub const Backend = struct {
 
     /// How many workspaces core published, and which is current.
     published: struct { count: u32, current: u32 } = .{ .count = 0, .current = 0 },
+    published_on: std.ArrayListUnmanaged(types.PublishedWorkspace) = .empty,
     /// The workspace core published each window is on.
     window_workspaces: std.AutoHashMapUnmanaged(types.WindowHandle, u32) = .empty,
 
@@ -48,6 +49,11 @@ pub const Backend = struct {
 
     /// The one output's connector name (tests rename it).
     output_name: []const u8 = "FAKE-1",
+
+    /// Monitors a test plugged in, right of the first, in order.
+    more: std.ArrayListUnmanaged(types.OutputInfo) = .empty,
+    /// The first monitor is unplugged.
+    first_gone: bool = false,
 
     // ---- what tests use ----
     /// Queue an event for core's next next_event.
@@ -90,6 +96,26 @@ pub const Backend = struct {
         self.outlines.deinit(self.allocator);
         self.window_workspaces.deinit(self.allocator);
         self.layers.deinit(self.allocator);
+        self.more.deinit(self.allocator);
+        self.published_on.deinit(self.allocator);
+    }
+
+    /// A monitor plugged in, as output id, width by height: right of the others.
+    pub fn plug(self: *Backend, id: u32, width: u32, height: u32) void {
+        const r: types.Rect = .{ .x = 0, .y = 0, .width = width, .height = height };
+        const info: types.OutputInfo = .{ .id = id, .rect = r, .usable = r, .name = .init("FAKE-MORE") };
+        self.more.append(self.allocator, info) catch @panic("OOM");
+        self.push(.reserved_area_changed);
+    }
+
+    /// Output id unplugged: those right of it close up, as wayluck lays them out.
+    pub fn unplug(self: *Backend, id: u32) void {
+        if (id == 1) self.first_gone = true;
+        for (self.more.items, 0..) |o, i| if (o.id == id) {
+            _ = self.more.orderedRemove(i);
+            break;
+        };
+        self.push(.reserved_area_changed);
     }
 
     /// A layer surface called namespace showed up (as handle): core hears.
@@ -145,11 +171,25 @@ pub const Backend = struct {
         return .{};
     }
 
-    /// One monitor, the whole screen.
+    /// The first monitor, the whole screen, unless it's unplugged; then those plugged in, left to right, tops lined up.
     pub fn outputs(self: *Backend, buf: []types.OutputInfo) []types.OutputInfo {
-        const r: types.Rect = .{ .x = 0, .y = 0, .width = self.screen.width, .height = self.screen.height };
-        buf[0] = .{ .id = 1, .rect = r, .usable = r, .name = .init(self.output_name) };
-        return buf[0..1];
+        var n: usize = 0;
+        var x: i32 = 0;
+        if (!self.first_gone) {
+            const r: types.Rect = .{ .x = 0, .y = 0, .width = self.screen.width, .height = self.screen.height };
+            buf[0] = .{ .id = 1, .rect = r, .usable = r, .name = .init(self.output_name) };
+            n = 1;
+            x = @intCast(self.screen.width);
+        }
+        for (self.more.items) |o| {
+            if (n == buf.len) break;
+            buf[n] = o;
+            buf[n].rect.x = x;
+            buf[n].usable.x = x;
+            x += @intCast(o.rect.width);
+            n += 1;
+        }
+        return buf[0..n];
     }
 
     // ---- publishing ----
@@ -158,8 +198,10 @@ pub const Backend = struct {
         _ = r;
     }
 
-    pub fn publish_workspaces(self: *Backend, count: u32, current: u32) void {
-        self.published = .{ .count = count, .current = current };
+    pub fn publish_workspaces(self: *Backend, list: []const types.PublishedWorkspace, current: u32) void {
+        self.published = .{ .count = @intCast(list.len), .current = current };
+        self.published_on.clearRetainingCapacity();
+        self.published_on.appendSlice(self.allocator, list) catch @panic("OOM");
     }
 
     pub fn publish_window_list(self: *const Backend, hs: []const types.WindowHandle) void {

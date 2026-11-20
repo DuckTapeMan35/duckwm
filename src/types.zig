@@ -125,8 +125,11 @@ pub const LayerChange = union(enum) {
     blur: Blur,
 };
 
-/// A window, and a workspace's number as published (publish_workspaces).
+/// A window, and a workspace's number as published.
 pub const WorkspaceRequest = struct { window: WindowHandle, workspace: u32 };
+
+/// A workspace as core publishes it,
+pub const PublishedWorkspace = struct { output: u32, shown: bool };
 
 pub const StateAction = enum { remove, add, toggle };
 

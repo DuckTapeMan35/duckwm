@@ -178,9 +178,9 @@ pub const Backend = struct {
         _ = self;
         _ = r;
     }
-    pub fn publish_workspaces(self: *const Backend, count: u32, current: u32) void {
+    pub fn publish_workspaces(self: *const Backend, list: []const types.PublishedWorkspace, current: u32) void {
         _ = self;
-        _ = count;
+        _ = list;
         _ = current;
     }
     pub fn publish_window_list(self: *const Backend, hs: []const types.WindowHandle) void {

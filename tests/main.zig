@@ -827,3 +827,63 @@ test "set_spring reaches the backend; a spring wayluck would refuse doesn't" {
     defer h.deinit();
     try std.testing.expectEqual(types.Spring{ .stiffness = 400, .damping = 0.5 }, h.backend().spring.?);
 }
+
+// ---- monitors ----
+test "monitors: a floating window stays where it was on its monitor when one left of it goes" {
+    var h = try Harness.init(std.testing.allocator,
+        \\wm.bind(wm.MOD_SUPER, "l", function() wm.focus_output("right") end)
+        \\wm.bind(wm.MOD_SUPER, "f", function() wm.toggle_floating() end)
+    );
+    defer h.deinit();
+    const b = h.backend();
+    const W: i32 = @intCast(b.screen.width);
+    b.plug(2, 800, 600);
+    h.step();
+    // On the second monitor, floating.
+    h.key(types.mod.super, "l");
+    h.map(1);
+    h.key(types.mod.super, "f");
+    const before = b.frame_of(1).?;
+    try std.testing.expect(before.x >= W);
+
+    // The first goes: the second is where it was, and the window with it.
+    b.unplug(1);
+    h.step();
+    const after = b.frame_of(1).?;
+    try std.testing.expectEqual(before.x - W, after.x);
+    try std.testing.expectEqual(before.y, after.y);
+}
+
+test "monitors: every monitor's workspaces are published, each on its own, the one shown there shown" {
+    var h = try Harness.init(std.testing.allocator,
+        \\wm.bind(wm.MOD_SUPER, "l", function() wm.focus_output("right") end)
+    );
+    defer h.deinit();
+    const b = h.backend();
+    b.plug(2, 800, 600);
+    h.step();
+    const p = b.published_on.items;
+    try std.testing.expectEqual(@as(usize, 2), p.len);
+    try std.testing.expectEqual(@as(u32, 1), p[0].output);
+    try std.testing.expectEqual(@as(u32, 2), p[1].output);
+    try std.testing.expect(p[0].shown and p[1].shown);
+    try std.testing.expectEqual(@as(u32, 0), b.published.current);
+
+    // Focus moving over changes which is current, not the list.
+    h.key(types.mod.super, "l");
+    try std.testing.expectEqual(@as(u32, 2), b.published.count);
+    try std.testing.expectEqual(@as(u32, 1), b.published.current);
+}
+
+test "monitors: asked for a workspace on another monitor, that monitor is focused" {
+    var h = try Harness.init(std.testing.allocator, null);
+    defer h.deinit();
+    const b = h.backend();
+    b.plug(2, 800, 600);
+    h.step();
+    // A bar asks for the second monitor's workspace (published second).
+    b.push(.{ .workspace_request = 1 });
+    h.step();
+    try std.testing.expectEqual(@as(u32, 2), h.wm.output.id);
+    try std.testing.expectEqual(@as(u32, 1), b.published.current);
+}
