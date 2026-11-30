@@ -130,7 +130,7 @@ pub fn place(s: *State, tx: *wayluck.WmTransactionV1) void {
     for (s.offers.items) |x| {
         const scene = x.scene orelse continue;
         const o = outputs.find(s, x.output) orelse continue;
-        tx.sceneSize(scene, @intCast(o.rect.width), @intCast(o.rect.height));
+        scene.size(tx, @intCast(o.rect.width), @intCast(o.rect.height));
         windows.place_scene(s, tx, scene, o, x.windows, null);
     }
     for (s.shares.items) |sh| {
@@ -138,11 +138,10 @@ pub fn place(s: *State, tx: *wayluck.WmTransactionV1) void {
             if (x.key == sh.key) break x;
         } else continue;
         const o = outputs.find(s, x.output) orelse continue;
-        if (x.scene orelse o.scene) |scene| tx.show(sh.obj, scene);
+        if (x.scene orelse o.scene) |scene| sh.obj.show(tx, scene);
     }
 }
 
-/// Is h laid out in a hidden workspace offered (so not to be hidden)?
 pub fn holds(s: *State, h: types.WindowHandle) bool {
     for (s.offers.items) |x| {
         if (x.scene == null) continue;
@@ -151,16 +150,11 @@ pub fn holds(s: *State, h: types.WindowHandle) bool {
     return false;
 }
 
-/// The transaction laying them out is applied: wayluck hears of them.
-pub fn announce(s: *State) void {
+pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
     const m = s.manager orelse return;
     for (s.offers.items) |x| {
         const o = outputs.find(s, x.output) orelse continue;
         const scene = x.scene orelse o.scene orelse continue;
-        m.offerWorkspace(scene, o.obj, x.name);
-    }
-    if (s.picking) {
-        m.offersDone();
-        s.picking = false;
+        m.pickerOffer(tx, scene, o.obj, x.name);
     }
 }

@@ -9,22 +9,17 @@ pub const Layer = struct {
     obj: *wayluck.WmLayerV1,
     handle: types.LayerHandle,
     namespace: ?[:0]u8 = null,
-    /// Core's heard of it (at its first done).
     announced: bool = false,
     look: Look = .{},
-    /// What wayluck has of its look: at first, its own (as Look's
-    /// defaults); null after a transaction failed, so it's all said again.
     sent: ?Look = .{},
 };
 
-/// How core has a layer surface look: until it says, as wayluck has it.
 const Look = struct {
     corners: u32 = 0,
     shadow: ?types.Shadow = null,
     blur: types.Blur = .client,
 };
 
-/// wayluck told of a layer surface.
 pub fn add(s: *State, obj: *wayluck.WmLayerV1) void {
     const layer = s.allocator.create(Layer) catch return obj.destroy();
     s.next_layer += 1;
@@ -41,7 +36,6 @@ pub fn namespace(s: *const State, h: types.LayerHandle) ?[]const u8 {
     return layer.namespace;
 }
 
-/// Core set some of how layer surface h looks.
 pub fn set_look(s: *State, h: types.LayerHandle, change: types.LayerChange) void {
     const layer = s.layers.get(h) orelse return;
     switch (change) {
@@ -52,18 +46,17 @@ pub fn set_look(s: *State, h: types.LayerHandle, change: types.LayerChange) void
     s.dirty = true;
 }
 
-/// In the turn's transaction: what changed of each layer surface's look.
 pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
     var it = s.layers.valueIterator();
     while (it.next()) |lp| {
         const layer = lp.*;
         const look = layer.look;
         const sent = layer.sent;
-        if (sent == null or sent.?.corners != look.corners) tx.layerCorners(layer.obj, look.corners);
+        if (sent == null or sent.?.corners != look.corners) layer.obj.corners(tx, look.corners);
         if (look.shadow) |sh| if (sent == null or sent.?.shadow == null or !std.meta.eql(sent.?.shadow.?, sh)) {
-            tx.layerShadow(layer.obj, sh.blur, sh.spread, sh.x, sh.y, sh.color);
+            layer.obj.shadow(tx, sh.blur, sh.spread, sh.x, sh.y, sh.color);
         };
-        if (sent == null or sent.?.blur != look.blur) tx.layerBlur(layer.obj, switch (look.blur) {
+        if (sent == null or sent.?.blur != look.blur) layer.obj.blur(tx, switch (look.blur) {
             .client => .client,
             .on => .on,
             .off => .off,
@@ -72,7 +65,6 @@ pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
     }
 }
 
-/// A transaction failed: the next says everything again.
 pub fn forget_sent(s: *State) void {
     var it = s.layers.valueIterator();
     while (it.next()) |lp| lp.*.sent = null;
@@ -101,7 +93,7 @@ fn listener(_: *wayluck.WmLayerV1, event: wayluck.WmLayerV1.Event, layer: *Layer
             layer.announced = true;
             s.push(.{ .layer_added = layer.handle });
         },
-        .closed => {
+        .destroyed => {
             _ = s.layers.remove(layer.handle);
             free(s, layer);
         },

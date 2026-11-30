@@ -138,7 +138,7 @@ fn listener(obj: *wayluck.WmWindowV1, event: wayluck.WmWindowV1.Event, w: *Windo
             w.min = .{ .width = nonneg(e.min_width), .height = nonneg(e.min_height) };
             w.max = .{ .width = nonneg(e.max_width), .height = nonneg(e.max_height) };
         },
-        .closed => {
+        .destroyed => {
             if (w.announced) {
                 s.push(.{ .window_gone = w.handle });
             } else for (s.fresh.items, 0..) |f, i| if (f == w) {
@@ -261,55 +261,46 @@ pub fn border(s: *State, h: types.WindowHandle, colors: types.BorderColors, widt
     };
 }
 
-/// Give h the keyboard (null: no window). false: h isn't a window wayluck has.
 pub fn focus(s: *State, h: ?types.WindowHandle) bool {
     if (h) |handle| if (s.windows.get(handle) == null) return false;
-    s.focus = .{ .to = h };
+    s.seat_changes.focus = .{ .to = h };
     return true;
 }
 
-/// End of core's turn: what it asked for, as one transaction.
+pub fn close(s: *State, h: types.WindowHandle) void {
+    s.closing.append(s.allocator, h) catch return;
+    s.dirty = true;
+}
+
 pub fn commit(s: *State) void {
-    if (s.in_flight) return;
-    if (!s.dirty and s.focus == null) return;
+    if (s.in_flight or !s.dirty) return;
     const manager = s.manager orelse return;
     const tx = manager.transaction() catch return;
-    // New offers are announced once it's applied, their windows placed.
-    if (s.offers_changed) {
-        s.offers_changed = false;
-        tx.setListener(*State, offers_listener, s);
-    } else {
-        tx.setListener(*State, tx_listener, s);
-    }
+    tx.setListener(*State, tx_listener, s);
     // While core has the pointer (moving, resizing), every window it
     // places follows it at once.
-    if (s.captured) tx.instant(null);
-    if (s.dirty) {
-        place_all(s, tx);
-        workspaces.tell(s, tx);
-        layers.tell(s, tx);
-    }
-    if (s.focus) |f| {
-        const w: ?*Window = if (f.to) |h| s.windows.get(h) else null;
-        tx.focus(if (w) |x| x.obj else null);
-    }
+    if (s.captured) tx.instant();
+    place_all(s, tx);
+    workspaces.tell(s, tx);
+    layers.tell(s, tx);
+    for (s.closing.items) |h| if (s.windows.get(h)) |w| w.obj.close(tx);
+    s.closing.clearRetainingCapacity();
+    if (s.offers_changed) sharing.tell(s, tx);
+    s.offers_changed = false;
     tx.commit();
     s.in_flight = true;
     s.dirty = false;
-    s.focus = null;
 }
 
-/// Bottom to top: tiled windows in the scene's order, then floating ones
-/// by when they were raised, then the fullscreen one. Every other window is hidden.
 fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
     // Each output shows its own scene, laid out for its size.
     for (s.outputs.items) |o| if (o.scene) |scene| {
         const size: types.Size = .{ .width = o.rect.width, .height = o.rect.height };
         if (o.sent.size == null or !std.meta.eql(o.sent.size.?, size)) {
-            tx.sceneSize(scene, @intCast(size.width), @intCast(size.height));
+            scene.size(tx, @intCast(size.width), @intCast(size.height));
         }
         o.sent.size = size;
-        if (!o.sent.shown) tx.show(o.obj, scene);
+        if (!o.sent.shown) o.obj.show(tx, scene);
         o.sent.shown = true;
         place_outlines(s, tx, o, scene);
     };
@@ -349,15 +340,12 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
         if (wp.*.sent.at == null) continue; // in no scene already
         const h = wp.*.handle;
         if (find(s.scene.items, h) == null and !sharing.holds(s, h)) {
-            tx.hide(wp.*.obj);
+            wp.*.obj.hide(tx);
             wp.*.sent.at = null;
         }
     }
 }
 
-/// Show states in scene, bottom to top, relative to o's corner. Placing a
-/// window puts it on top, so the windows below the lowest one that moved
-/// (or isn't where it stacks) aren't placed again; it and all above it are.
 pub fn place_scene(
     s: *State,
     tx: *wayluck.WmTransactionV1,
@@ -418,24 +406,19 @@ fn place_window(
     fullscreen: bool,
     restack: bool,
 ) void {
-    // Going fullscreen, or back (not its first placing): there at once.
     const toggling = w.sent.fullscreen != null and w.sent.fullscreen.? != fullscreen;
     if (restack) {
-        tx.place(scene, w.obj, rect.x, rect.y, @intCast(rect.width), @intCast(rect.height));
-        // Being dragged: it follows the pointer, not animated.
-        if (st.interactive or toggling) tx.instant(w.obj);
+        w.obj.place(tx, scene, rect.x, rect.y, @intCast(rect.width), @intCast(rect.height));
+        if (st.interactive or toggling) w.obj.instant(tx);
         s.place_clock += 1;
         w.sent.at = .{ .scene = scene, .rect = rect, .order = s.place_clock };
     }
     const bw = st.border_width;
 
-    // Tiled windows are told so: clients square their corners, and size
-    // themselves exactly (foot rounds a floating one to whole cells).
-    // A fullscreen one is told that instead, and drops its own chrome.
     const edges: u32 = if (st.tiled and !fullscreen) all_edges else 0;
-    if (w.sent.tiled != edges) tx.tiled(w.obj, edges);
+    if (w.sent.tiled != edges) w.obj.tiled(tx, @bitCast(edges));
     w.sent.tiled = edges;
-    if (w.sent.fullscreen != fullscreen) tx.fullscreen(w.obj, @intFromBool(fullscreen));
+    if (w.sent.fullscreen != fullscreen) w.obj.fullscreen(tx, @intFromBool(fullscreen));
     w.sent.fullscreen = fullscreen;
 
     // null: no border (fullscreen, or borders turned off).
@@ -446,9 +429,9 @@ fn place_window(
     if (w.sent.border == null or !std.meta.eql(w.sent.border.?, b)) set_border(tx, w, b);
     w.sent.border = b;
     const sh = st.shadow;
-    if (w.sent.shadow == null or !std.meta.eql(w.sent.shadow.?, sh)) tx.shadow(w.obj, sh.blur, sh.spread, sh.x, sh.y, sh.color);
+    if (w.sent.shadow == null or !std.meta.eql(w.sent.shadow.?, sh)) w.obj.shadow(tx, sh.blur, sh.spread, sh.x, sh.y, sh.color);
     w.sent.shadow = sh;
-    if (w.sent.blur != st.blur) tx.blur(w.obj, switch (st.blur) {
+    if (w.sent.blur != st.blur) w.obj.blur(tx, switch (st.blur) {
         .client => .client,
         .on => .on,
         .off => .off,
@@ -466,36 +449,18 @@ pub fn forget_scene(s: *State, scene: *wayluck.WmSceneV1) void {
     }
 }
 
-/// How strongly what's behind windows is blurred: halved passes times and
-/// doubled back, sampled offset pixels apart.
 pub fn set_blur(s: *State, passes: u32, offset: f32) void {
-    const manager = s.manager orelse return;
-    manager.setBlur(passes, wayland.client.wl.Fixed.fromDouble(offset));
+    s.effects_changes.blur = .{ .passes = passes, .offset = offset };
 }
 
-/// How windows move to where they're placed: wayluck draws them on their
-/// way there, over a.duration_ms, along a's curve (core's table, at evenly
-/// spaced times, sent as it is). A duration of 0: they don't move.
 pub fn set_curve(s: *State, a: types.Curve) void {
-    const manager = s.manager orelse return;
-    var curve = a.table;
-    var array: wl.Array = .{
-        .size = @sizeOf(types.CurveTable),
-        .alloc = @sizeOf(types.CurveTable),
-        .data = &curve,
-    };
-    manager.setCurve(a.duration_ms, &array);
+    s.effects_changes.animation = .{ .curve = a };
 }
 
-/// How windows move to where they're placed: as a spring, until set_curve.
 pub fn set_spring(s: *State, spring: types.Spring) void {
-    const manager = s.manager orelse return;
-    const fixed = wayland.client.wl.Fixed;
-    manager.setSpring(fixed.fromDouble(spring.stiffness), fixed.fromDouble(spring.damping));
+    s.effects_changes.animation = .{ .spring = spring };
 }
 
-/// The outlines on o, in its scene, relative to its corner (all of them:
-/// the transaction says every outline the scene has).
 fn place_outlines(s: *State, tx: *wayluck.WmTransactionV1, o: *outputs.Output, scene: *wayluck.WmSceneV1) void {
     // The same as last time: nothing to say.
     var hash = std.hash.Wyhash.init(0);
@@ -511,12 +476,12 @@ fn place_outlines(s: *State, tx: *wayluck.WmTransactionV1, o: *outputs.Output, s
     const sum = hash.final();
     if (o.sent.outlines == sum) return;
     o.sent.outlines = sum;
-    tx.outlines(scene);
+    scene.outlines(tx);
     for (s.outlines.items) |ol| {
         if (outputs.of(s, ol.rect) != o) continue;
         const opaque_ = 0xff000000;
-        tx.outline(
-            scene,
+        scene.outline(
+            tx,
             ol.rect.x - o.rect.x,
             ol.rect.y - o.rect.y,
             @intCast(ol.rect.width),
@@ -540,7 +505,7 @@ fn serial(s: *State, h: types.WindowHandle) u64 {
 fn set_border(tx: *wayluck.WmTransactionV1, w: *Window, b: Border) void {
     const opaque_ = 0xff000000;
     const c = b.colors;
-    tx.border(w.obj, b.width, c.top | opaque_, c.right | opaque_, c.bottom | opaque_, c.left | opaque_, b.radius);
+    w.obj.border(tx, b.width, c.top | opaque_, c.right | opaque_, c.bottom | opaque_, c.left | opaque_, b.radius);
 }
 
 fn find(states: []const types.WindowState, h: types.WindowHandle) ?types.WindowState {

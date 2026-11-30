@@ -10,6 +10,8 @@ const keys = @import("keys.zig");
 const previews = @import("previews.zig");
 const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
+const seat = @import("seat.zig");
+const effects = @import("effects.zig");
 
 const xdg = wayland.client.xdg;
 const wl = wayland.client.wl;
@@ -45,7 +47,10 @@ pub const Backend = struct {
         }
         if (s.unavailable) return error.AnotherWmRunning;
 
-        manager.setName("duckwm");
+        const tx = try manager.transaction();
+        tx.setListener(?*anyopaque, name_listener, null);
+        manager.name(tx, "duckwm");
+        tx.commit();
 
         return .{ .allocator = allocator, .state = s };
     }
@@ -77,6 +82,9 @@ pub const Backend = struct {
         pointer.ungrab_all(s);
         s.buttons.deinit(s.allocator);
         s.events.deinit(s.allocator);
+        s.closing.deinit(s.allocator);
+        seat.deinit(s);
+        if (s.effects) |e| e.destroy();
         if (s.manager) |m| m.destroy();
         if (s.wm_base) |x| x.destroy();
         if (s.shm) |x| x.destroy();
@@ -105,9 +113,10 @@ pub const Backend = struct {
         return null;
     }
 
-    /// End of core's turn: what it asked for goes to wayluck as one transaction.
     pub fn flush_output(self: *const Backend) void {
         windows.commit(self.state);
+        seat.commit(self.state);
+        effects.commit(self.state);
         _ = self.state.display.flush();
     }
 
@@ -212,10 +221,8 @@ pub const Backend = struct {
         _ = keep;
     }
 
-    /// Recorded; the test decides whether the client goes (push window_gone).
     pub fn close_window(self: *Backend, h: types.WindowHandle) void {
-        const w = self.state.windows.get(h) orelse return;
-        w.obj.close();
+        windows.close(self.state, h);
     }
 
     pub fn release_window(self: *Backend, h: types.WindowHandle) void {
@@ -335,7 +342,7 @@ pub const Backend = struct {
     pub fn warp_pointer(self: *const Backend, p: types.Point) void {
         const s = self.state;
         s.pointer_pos = p;
-        if (s.manager) |m| m.warpPointer(p.x, p.y);
+        s.seat_changes.warp = p;
     }
 
     pub fn set_cursor_theme(self: *const Backend, theme: []const u8, size: u32) void {
@@ -410,13 +417,24 @@ fn manager_listener(_: *wayluck.WmManagerV1, event: wayluck.WmManagerV1.Event, s
         .output => |e| outputs_.add(s, e.id),
         .window => |e| windows.add(s, e.window, e.id),
         .ready => s.ready = true,
-        .pointer_position => |e| pointer.moved(s, .{ .x = e.x, .y = e.y }),
-        .picker_opened => {
-            s.picking = true;
-            s.push(.picker_opened);
+        .seat => |e| {
+            s.seat = e.id;
+            e.id.setListener(*State, seat_listener, s);
         },
+        .effects => |e| s.effects = e.id,
+        .picker_opened => s.push(.picker_opened),
         .picker_closed => s.push(.picker_closed),
         .share_workspace => |e| if (e.scene) |scene| sharing.share(s, e.output, scene) else e.output.destroy(),
         .layer => |e| layers.add(s, e.layer),
     }
+}
+
+fn seat_listener(_: *wayluck.WmSeatV1, event: wayluck.WmSeatV1.Event, s: *State) void {
+    switch (event) {
+        .pointer_position => |e| pointer.moved(s, .{ .x = e.x, .y = e.y }),
+    }
+}
+
+fn name_listener(tx: *wayluck.WmTransactionV1, _: wayluck.WmTransactionV1.Event, _: ?*anyopaque) void {
+    tx.destroy();
 }

@@ -2,26 +2,24 @@ const std = @import("std");
 const types = @import("types");
 const xkb = @import("xkbcommon");
 const wayland = @import("wayland");
+const seat = @import("seat.zig");
+
 const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
 
-/// A key combination core grabbed, as wayluck holds it.
 pub const Binding = struct {
     state: *State,
     obj: *wayluck.WmKeyBindingV1,
     combo: types.KeyCombo,
 };
 
-/// The modifiers wayluck knows: the protocol numbers them as X does, like
-/// duckwm, so they pass through; Caps and Num Lock don't take part.
 pub const known_mods: types.Mods = types.mod.shift | types.mod.ctrl | types.mod.alt |
     types.mod.mod3 | types.mod.super | types.mod.mod5;
 
-/// Take k from clients: pressing it becomes core's key event.
 pub fn grab(s: *State, k: types.KeyCombo) void {
     const manager = s.manager orelse return;
     const b = s.allocator.create(Binding) catch return;
-    const obj = manager.bindKey(@intCast(k.keysym), k.mods & known_mods) catch {
+    const obj = manager.bindKey(@intCast(k.keysym), @bitCast(k.mods & known_mods)) catch {
         s.allocator.destroy(b);
         return;
     };
@@ -49,19 +47,29 @@ fn listener(_: *wayluck.WmKeyBindingV1, event: wayluck.WmKeyBindingV1.Event, b: 
 }
 
 // ---- the keyboard's layout ----
-/// Give wayluck km. false: XKB can't make it (core's caller hears so at
-/// once), and wayluck isn't asked.
 pub fn set_keymap(s: *State, km: types.Keymap) bool {
-    const manager = s.manager orelse return false;
-    var arena = std.heap.ArenaAllocator.init(s.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const model = a.dupeSentinel(u8, km.model, 0) catch return false;
-    const layout = a.dupeSentinel(u8, km.layout, 0) catch return false;
-    const variant = a.dupeSentinel(u8, km.variant, 0) catch return false;
-    const options = a.dupeSentinel(u8, km.options, 0) catch return false;
+    const names = dupe_names(s.allocator, km) orelse return false;
+    if (!xkb_makes(names)) {
+        for (names) |n| s.allocator.free(n);
+        return false;
+    }
+    seat.set_keymap(s, names);
+    return true;
+}
 
-    // Made here first, as wayluck will: the same names, the same XKB data.
+fn dupe_names(a: std.mem.Allocator, km: types.Keymap) ?[4][:0]u8 {
+    var names: [4][:0]u8 = undefined;
+    const from = [_][]const u8{ km.model, km.layout, km.variant, km.options };
+    for (&names, from, 0..) |*n, v, i| {
+        n.* = a.dupeSentinel(u8, v, 0) catch {
+            for (names[0..i]) |made| a.free(made);
+            return null;
+        };
+    }
+    return names;
+}
+
+fn xkb_makes(names: [4][:0]u8) bool {
     const ctx = xkb.Context.new(.no_flags) orelse return false;
     defer ctx.unref();
     const opt = struct {
@@ -69,23 +77,20 @@ pub fn set_keymap(s: *State, km: types.Keymap) bool {
             return if (v.len == 0) null else v.ptr;
         }
     }.f;
-    var names: xkb.RuleNames = .{
+    var rules: xkb.RuleNames = .{
         .rules = null,
-        .model = opt(model),
-        .layout = opt(layout),
-        .variant = opt(variant),
-        .options = opt(options),
+        .model = opt(names[0]),
+        .layout = opt(names[1]),
+        .variant = opt(names[2]),
+        .options = opt(names[3]),
     };
-    const keymap = xkb.Keymap.newFromNames(ctx, &names, .no_flags) orelse return false;
+    const keymap = xkb.Keymap.newFromNames(ctx, &rules, .no_flags) orelse return false;
     keymap.unref();
-
-    manager.setKeymap(model.ptr, layout.ptr, variant.ptr, options.ptr);
     return true;
 }
 
-/// Switch to the keymap's layout at index.
 pub fn set_layout(s: *State, index: u32) void {
-    if (s.manager) |m| m.setLayout(index);
+    s.seat_changes.layout = index;
 }
 
 // ---- key names ----

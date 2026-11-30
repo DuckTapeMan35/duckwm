@@ -28,19 +28,15 @@ pub fn publish(s: *State, list: []const types.PublishedWorkspace, current: u32) 
     s.dirty = true;
 }
 
-/// Window h is on the workspace core published as index.
 pub fn publish_window(s: *State, h: types.WindowHandle, index: u32) void {
     const w = s.windows.get(h) orelse return;
     w.workspace = index;
     s.dirty = true;
 }
 
-/// In the turn's transaction: as many workspaces as core has per output,
-/// named by their number, active where it's shown, and each window on its own.
 pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
     const manager = s.manager orelse return;
     const published = s.published orelse return;
-    // Made and destroyed at the end only: each number keeps its object.
     while (s.workspaces.items.len > published.list.items.len) {
         const ws = s.workspaces.pop().?;
         var it = s.windows.valueIterator();
@@ -61,7 +57,6 @@ pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
         obj.setListener(*Workspace, listener, ws);
     }
     for (s.workspaces.items, published.list.items, 0..) |ws, p, i| {
-        // Numbered on its output: 1 for its first there.
         var number: u32 = 1;
         for (published.list.items[0..i]) |q| {
             if (q.output == p.output) number += 1;
@@ -69,15 +64,15 @@ pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
         if (ws.number != number) {
             var buf: [12]u8 = undefined;
             const name = std.mem.printSentinel(&buf, "{d}", .{number}, 0) catch unreachable;
-            tx.workspaceName(ws.obj, name);
+            ws.obj.name(tx, name);
             ws.number = number;
         }
         if (ws.output != p.output) {
             const on = if (outputs.find(s, p.output)) |o| o.obj else null;
-            tx.workspaceOutput(ws.obj, on);
+            ws.obj.output(tx, on);
             ws.output = p.output;
         }
-        if (ws.active != p.shown) tx.workspaceState(ws.obj, .{ .active = p.shown });
+        if (ws.active != p.shown) ws.obj.state(tx, .{ .active = p.shown });
         ws.active = p.shown;
     }
     var it = s.windows.valueIterator();
@@ -87,12 +82,11 @@ pub fn tell(s: *State, tx: *wayluck.WmTransactionV1) void {
         if (index >= s.workspaces.items.len) continue;
         const obj = s.workspaces.items[index].obj;
         if (w.sent.workspace == obj) continue;
-        tx.windowWorkspace(w.obj, obj);
+        w.obj.workspace(tx, obj);
         w.sent.workspace = obj;
     }
 }
 
-/// A transaction failed: the next says everything again.
 pub fn forget_sent(s: *State) void {
     for (s.workspaces.items) |ws| {
         ws.number = null;
@@ -101,7 +95,6 @@ pub fn forget_sent(s: *State) void {
     }
 }
 
-/// The number of the workspace behind obj.
 pub fn number_of(s: *State, obj: *wayluck.WmWorkspaceV1) ?u32 {
     for (s.workspaces.items, 0..) |ws, i| if (ws.obj == obj) return @intCast(i);
     return null;

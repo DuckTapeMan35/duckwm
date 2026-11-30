@@ -16,75 +16,64 @@ const Offer = @import("sharing.zig").Offer;
 const Share = @import("sharing.zig").Share;
 const Window = windows.Window;
 const Preview = @import("previews.zig").Preview;
+const SeatChanges = @import("seat.zig").Changes;
+const EffectsChanges = @import("effects.zig").Changes;
 
 pub const State = struct {
     allocator: std.mem.Allocator,
     display: *wl.Display,
     registry: *wl.Registry,
     manager: ?*wayluck.WmManagerV1 = null,
-    // For previews, duckwm's own toplevels (previews.zig).
+    seat: ?*wayluck.WmSeatV1 = null,
+    effects: ?*wayluck.WmEffectsV1 = null,
+    seat_changes: SeatChanges = .{},
+    effects_changes: EffectsChanges = .{},
+    // For previews, duckwm's own toplevels.
     compositor: ?*wl.Compositor = null,
     shm: ?*wl.Shm = null,
     wm_base: ?*wayland.client.xdg.WmBase = null,
     previews: std.AutoHashMapUnmanaged(types.WindowHandle, *Preview) = .empty,
     fonts: paint.Fonts = .{},
-    /// Another window manager is bound: this one does nothing.
+    /// Whether window manager is bound
     unavailable: bool = false,
     /// wayluck has sent everything that existed when we bound.
     ready: bool = false,
-
     outputs: std.ArrayListUnmanaged(*Output) = .empty,
     next_output_id: u32 = 1,
     windows: std.AutoHashMapUnmanaged(types.WindowHandle, *Window) = .empty,
     /// Announced by wayluck in this dispatch, not yet to core.
     fresh: std.ArrayListUnmanaged(*Window) = .empty,
-    /// The keys core grabbed.
     bindings: std.ArrayListUnmanaged(*Binding) = .empty,
-    /// The buttons core grabbed.
     buttons: std.ArrayListUnmanaged(*ButtonBinding) = .empty,
     pointer_pos: types.Point = .{ .x = 0, .y = 0 },
     /// The output it's on (duckwm's id); 0: not known yet.
     pointer_output: u32 = 0,
-    /// The window it's over.
     hovered: ?types.WindowHandle = null,
     /// A drag is on: it's core's (capture_pointer).
     captured: bool = false,
     click_to_focus: bool = false,
     /// The windows to show, as core last gave them.
     scene: std.ArrayListUnmanaged(types.WindowState) = .empty,
-    /// The group outlines to draw, as core last gave them.
     outlines: std.ArrayListUnmanaged(types.Outline) = .empty,
     fullscreen: ?types.WindowHandle = null,
-    /// The scene, a raise or a border changed since the last commit.
     dirty: bool = false,
-    /// A transaction wayluck hasn't answered yet: the next waits for it, so
-    /// it's never cut short (shown before its windows have redrawn).
     in_flight: bool = false,
-    /// Focus to give, if core changed it.
-    focus: ?struct { to: ?types.WindowHandle } = null,
+    closing: std.ArrayListUnmanaged(types.WindowHandle) = .empty,
     raise_clock: u64 = 0,
     /// Counts places sent: a scene stacks its windows by when.
     place_clock: u64 = 0,
     /// Previews get handles far from the ones windows get.
     next_preview: types.WindowHandle = 1 << 32,
-    // Screen sharing's picker.
-    /// The workspaces core offers it, while it's open.
+    /// The workspaces core offers it.
     offers: std.ArrayListUnmanaged(Offer) = .empty,
-    /// Offered since wayluck last heard: it does once the turn's transaction is applied.
     offers_changed: bool = false,
-    /// A picker opened: wayluck waits for offers_done.
     picking: bool = false,
     /// Workspaces shared, each on a virtual output.
     shares: std.ArrayListUnmanaged(*Share) = .empty,
-    /// Core's workspaces, as bars and pagers see them: one each, numbered in order.
     workspaces: std.ArrayListUnmanaged(*workspaces.Workspace) = .empty,
-    /// What core last published of them (null: nothing yet).
     published: ?workspaces.Published = null,
-    /// Layer surfaces wayluck told of, by duckwm's numbers for them.
     layers: std.AutoHashMapUnmanaged(types.LayerHandle, *layers.Layer) = .empty,
     next_layer: types.LayerHandle = 0,
-
-    /// Events for core, oldest first.
     events: std.ArrayListUnmanaged(types.Event) = .empty,
     event_head: usize = 0,
 

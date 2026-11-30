@@ -8,7 +8,6 @@ const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
 
 pub const Output = struct {
-    /// duckwm's id for it: stays the same while it's connected.
     id: u32,
     state: *State,
     obj: *wayluck.WmOutputV1,
@@ -16,23 +15,17 @@ pub const Output = struct {
     rect: types.Rect = .{ .x = 0, .y = 0, .width = 0, .height = 0 },
     /// What bars and panels leave of it (null: all of it).
     usable: ?types.Rect = null,
-    /// The scene it shows: its windows, placed relative to its corner.
     scene: ?*wayluck.WmSceneV1 = null,
-    /// What wayluck was last told of it: a transaction says only what changed.
     sent: Sent = .{},
 };
 
 /// null: not told yet.
 pub const Sent = struct {
-    /// Its scene's size.
     size: ?types.Size = null,
-    /// It shows its scene.
     shown: bool = false,
-    /// A hash of its scene's outlines.
     outlines: ?u64 = null,
 };
 
-/// wayluck announced an output; its name and geometry follow, then done.
 pub fn add(s: *State, obj: *wayluck.WmOutputV1) void {
     const o = s.allocator.create(Output) catch return obj.destroy();
     o.* = .{ .id = s.next_output_id, .state = s, .obj = obj };
@@ -62,7 +55,7 @@ fn listener(obj: *wayluck.WmOutputV1, event: wayluck.WmOutputV1.Event, o: *Outpu
         .done => if (s.ready) s.push(.reserved_area_changed),
         // Screen sharing: for the virtual outputs the picker makes.
         .capture_started, .capture_stopped => {},
-        .removed => {
+        .destroyed => {
             for (s.outputs.items, 0..) |x, i| if (x == o) {
                 _ = s.outputs.orderedRemove(i);
                 break;
@@ -78,7 +71,6 @@ fn listener(obj: *wayluck.WmOutputV1, event: wayluck.WmOutputV1.Event, o: *Outpu
     }
 }
 
-/// Every output, for core.
 pub fn list(s: *State, buf: []types.OutputInfo) []types.OutputInfo {
     const n = @min(buf.len, s.outputs.items.len);
     for (s.outputs.items[0..n], buf[0..n]) |o, *info| {
@@ -92,13 +84,11 @@ pub fn list(s: *State, buf: []types.OutputInfo) []types.OutputInfo {
     return buf[0..n];
 }
 
-/// The output with this id (duckwm's).
 pub fn find(s: *State, id: u32) ?*Output {
     for (s.outputs.items) |o| if (o.id == id) return o;
     return null;
 }
 
-/// The output a rectangle is on (the one its centre is in), or the first.
 pub fn of(s: *State, r: types.Rect) ?*Output {
     const cx = r.x + @as(i32, @intCast(r.width / 2));
     const cy = r.y + @as(i32, @intCast(r.height / 2));

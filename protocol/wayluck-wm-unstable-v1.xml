@@ -5,372 +5,384 @@
   </copyright>
 
   <description summary="a window manager placing windows for wayluck">
-    The contract between wayluck and the window manager. The window manager
-    owns placement: where each window goes, what's shown and what isn't.
-    wayluck owns clients, buffers and pixels, and applies what it's told.
+    Objects:
 
-    Windows are placed in scenes, not on outputs. A scene is a set of
-    windows at positions relative to its own top left corner, stacked in the
-    order they were placed: a workspace, to a window manager that has them.
-    An output shows one scene (or none), drawn from the output's top left
-    corner; a scene may be shown on several outputs at once, each drawing
-    it the same way (mirroring). What isn't in a shown scene isn't drawn.
+    Each object stands for one thing in wayluck. wayluck announces outputs,
+    windows, layer surfaces, the seat and the effects. The window manager
+    makes scenes, workspaces, virtual outputs, bindings and transactions.
 
-    A scene is laid out once, for one size (scene_size): a window has one
-    size, whatever shows it. Showing a scene on an output of another size is
-    allowed, but then it's cut off, or doesn't fill it.
+    Arguments given when an object is made or announced are fixed for its
+    life. All other state is set by transactions.
 
-    Unstable: changed in place, without version bumps, until it's frozen as
-    wayluck_wm_v1. A window manager and a wayluck from different commits may
-    not understand each other.
+    An announced object's state is sent as events, followed by done. When
+    the thing it stands for is gone, it's sent destroyed: requests naming
+    it are then ignored, and the window manager should destroy it.
+
+    Scenes:
+
+    Windows are placed in scenes, not on outputs. A scene holds windows at
+    positions relative to its top left corner, stacked in the order they
+    were placed. An output shows one scene or none, from its own top left
+    corner; several outputs may show the same scene. Windows in no shown
+    scene aren't drawn.
+
+    A scene is laid out for one size (scene_size), since a window has one
+    size wherever it's shown. On an output of another size, it's cut off
+    or doesn't fill it.
+
+    Transactions:
+
+    A transaction collects changes to objects. On commit, they're applied
+    together, in the same frame, and wayluck answers applied once they're
+    shown, or failed if none of it could be.
+
+    A window being resized is shown at its new size once its client has
+    drawn it; until then, at its old size, from the edges that didn't
+    move. A window placed for the first time is waited for, up to a few
+    seconds, and shown together with the room made for it. A transaction
+    with neither waits for nothing, and is applied at the next frame.
+
+    Transactions that change different objects don't wait for each other.
+    One that changes an object an unanswered transaction changes fails on
+    commit, and none of it is applied.
+
+    The loop:
+
+    1. On binding, wayluck announces the seat, the effects, and every
+       output, layer surface and window, then sends ready.
+    2. The window manager makes the scenes and workspaces it needs, and
+       answers with a transaction.
+    3. From then on, wayluck sends changes as they happen, each object's
+       followed by its done. The window manager answers those that need
+       it with a transaction.
+    4. Once a transaction is answered, it should be destroyed; objects it
+       touched can then be changed again.
+
+    Input reaches clients, and bindings reach the window manager,
+    throughout: nothing waits on a transaction but what's in it.
   </description>
 
   <interface name="wayluck_wm_manager_v1" version="1">
     <description summary="the window manager's connection to wayluck">
-      Bound by the one window manager. On binding, wayluck sends an output
-      event for every output and a window event for every window, then
-      ready. After that, it sends them as they appear.
+      Bound by one window manager at a time.
     </description>
 
     <request name="destroy" type="destructor">
       <description summary="stop managing">
-        Windows keep their places until another window manager binds.
+        What the window manager made goes with it. Windows stay where
+        they're drawn until another window manager binds.
       </description>
     </request>
 
     <request name="transaction">
-      <description summary="start a transaction">
-        Changes made through it are applied together on commit, or not at all.
-      </description>
       <arg name="id" type="new_id" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="name">
+      <description summary="the window manager's name, told to clients that ask">
+        Until set: wayluck.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="picker_offer">
+      <description summary="a workspace the user may share">
+        Listed by the picker under output, by name, with the windows in
+        scene; offered workspaces should stay laid out until
+        picker_closed. The picker lists what one transaction offers;
+        offering again replaces it.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="output" type="object" interface="wayluck_wm_output_v1"/>
+      <arg name="name" type="string"/>
     </request>
 
     <request name="scene">
       <description summary="make a scene">
-        Empty, and shown nowhere, until transactions place windows in it and
-        show it on outputs.
+        Empty and shown nowhere.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_scene_v1"/>
     </request>
 
     <request name="workspace">
-      <description summary="make a workspace, for programs that list them">
-        A workspace as programs that list them (bars, pagers) see it: what
-        it shows is the window manager's own business (scenes), this is
-        only what's said of it. Listed from now on, after those made
-        before it: unnamed, on no output and not active, until transactions
-        say otherwise. Destroyed, it's no longer listed.
+      <description summary="make a workspace">
+        A workspace as listed to clients that list them. What it shows is
+        up to the window manager, through scenes. Listed after those made
+        before it: unnamed, on no output, and inactive.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_workspace_v1"/>
     </request>
 
     <request name="virtual_output">
       <description summary="make an output with no screen behind it">
-        Clients see it as any other output (wl_output): screen sharing and
-        screenshots can capture it. Nothing else happens on it: the pointer
-        doesn't reach it.
+        Clients see it as an output, so they can capture it. The pointer
+        never reaches it. It's drawn only when a capture asks for a frame.
 
-        No one looks at it, so it's only drawn when a capture asks for a
-        frame (and, for screen sharing, something in it changed): the
-        capturing client sets the frame rate. Windows in a scene shown only
-        here are paced like they would be on template (its refresh rate), or
-        at refresh with no template.
+        With a template, it draws the template's layer surfaces around its
+        scene, and its windows are paced at the template's refresh rate.
+        Without one, it draws no layer surfaces, and its windows are paced
+        at refresh. Clients can't put layer surfaces on it.
 
-        Bars, wallpapers and overlays: clients can't put their own on it
-        (wayluck closes layer surfaces made for it). With a template, it
-        draws that output's own around its scene, the same surfaces, as they
-        are there: a workspace shared from it looks as it would on it. With
-        no template, it draws none.
-
-        It isn't announced with an output event: its name, geometry, usable
-        area (all of it: bars are template's business) and done follow on
-        this object, as for any output. It goes when this object is
-        destroyed. Its geometry is somewhere no monitor is.
+        It isn't announced: its state is sent on this object, as an
+        announced output's is. A size that isn't positive makes an output
+        that's nowhere: it's never shown, and requests naming it are
+        ignored.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_output_v1"/>
       <arg name="width" type="int" summary="in pixels"/>
       <arg name="height" type="int" summary="in pixels"/>
-      <arg name="template" type="object" interface="wayluck_wm_output_v1" allow-null="true"
-           summary="the output it's modelled on: whose bars, wallpapers and overlays it draws, and whose refresh rate paces its windows"/>
-      <arg name="refresh" type="int" summary="in mHz: windows' pace with no template"/>
+      <arg name="template" type="object" interface="wayluck_wm_output_v1" allow-null="true"/>
+      <arg name="refresh" type="int" summary="in mHz, without a template"/>
     </request>
 
     <enum name="modifiers" bitfield="true">
       <description summary="modifier keys, as X numbers them"/>
       <entry name="shift" value="1"/>
       <entry name="ctrl" value="4"/>
-      <entry name="mod1" value="8" summary="alt"/>
+      <entry name="mod1" value="8"/>
       <entry name="mod3" value="32"/>
-      <entry name="mod4" value="64" summary="super"/>
-      <entry name="mod5" value="128" summary="alt gr, usually"/>
+      <entry name="mod4" value="64"/>
+      <entry name="mod5" value="128"/>
     </enum>
 
     <request name="bind_key">
       <description summary="take a key combination from clients">
-        While the binding exists, pressing keysym with exactly these
+        While the binding exists, keysym pressed with exactly these
         modifiers (Caps Lock and Num Lock aside) goes to the window manager
-        as pressed, and not to the focused client. A keysym matches the key
-        as typed and as it is without modifiers, so shift+1 is bound as 1.
+        instead of the focused client. A keysym matches the key as typed
+        and as it is without modifiers.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_key_binding_v1"/>
       <arg name="keysym" type="uint"/>
-      <arg name="modifiers" type="uint" summary="the modifiers enum's bits"/>
+      <arg name="modifiers" type="uint" enum="modifiers"/>
     </request>
 
     <request name="bind_button">
       <description summary="take a pointer button combination from clients">
-        Like bind_key, for a mouse button: pressing it with exactly these
-        modifiers goes to the window manager as pressed, and its release as
-        released (whatever the modifiers are by then), not to the client
-        under the pointer.
+        As bind_key, for a pointer button: its press with exactly these
+        modifiers, and its release whatever the modifiers are by then.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_button_binding_v1"/>
-      <arg name="button" type="uint" summary="its Linux code: BTN_LEFT is 0x110"/>
-      <arg name="modifiers" type="uint" summary="the modifiers enum's bits"/>
+      <arg name="button" type="uint" summary="a Linux input event code"/>
+      <arg name="modifiers" type="uint" enum="modifiers"/>
     </request>
-
-    <request name="grab_pointer">
-      <description summary="keep the pointer from clients">
-        For a drag the window manager does itself (moving a window, say):
-        until ungrab_pointer, no client sees the pointer move or its
-        buttons. pointer_position keeps coming.
-      </description>
-    </request>
-
-    <request name="ungrab_pointer">
-      <description summary="give the pointer back to clients"/>
-    </request>
-
-    <request name="warp_pointer">
-      <description summary="move the pointer">
-        To x, y in global coordinates, as if the user had moved it there:
-        clients under it hear, and pointer_position follows. Nested in
-        another session, that session's cursor stays where it is.
-      </description>
-      <arg name="x" type="int"/>
-      <arg name="y" type="int"/>
-    </request>
-
-    <request name="set_keymap">
-      <description summary="the keyboard's layout, by XKB names">
-        As in setxkbmap: an empty string is XKB's default (layout "us").
-        Clients get the new keymap, and key bindings match keys as it
-        has them. A keymap XKB can't make is ignored.
-      </description>
-      <arg name="model" type="string" summary="pc105, say"/>
-      <arg name="layout" type="string" summary="us,pt, say"/>
-      <arg name="variant" type="string" summary="for each layout: dvorak, say"/>
-      <arg name="options" type="string" summary="caps:escape, say"/>
-    </request>
-
-    <request name="set_layout">
-      <description summary="switch to one of the keymap's layouts">
-        By its place in set_keymap's layout list, from 0.
-      </description>
-      <arg name="index" type="uint"/>
-    </request>
-
-    <request name="offer_workspace">
-      <description summary="a workspace the user may share">
-        An answer to picker_opened: one workspace the picker should list,
-        under the monitor it's on (output), by name, with the windows in
-        scene (laid out in it: offered workspaces should be laid out, the
-        hidden ones too, until picker_closed). Offering a scene again
-        replaces what was said of it. Offers after offers_done count for
-        the next picker.
-      </description>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
-      <arg name="output" type="object" interface="wayluck_wm_output_v1"/>
-      <arg name="name" type="string"/>
-    </request>
-
-    <request name="offers_done">
-      <description summary="every workspace has been offered">
-        The picker may show its list. Without this, it shows it anyway
-        after a moment, with the workspaces offered by then.
-      </description>
-    </request>
-
-    <request name="set_curve">
-      <description summary="how windows move to where they're placed">
-        For every window without one of its own (wayluck_wm_window_v1's
-        set_curve), until it's set again. A window placed where it's
-        on screen already (in the same scene) is drawn moving there, from
-        where it's drawn then, over duration milliseconds; one appearing
-        (placed in a scene it isn't in) appears where it's placed, unless
-        the transaction says where it starts (start_from). A duration of 0:
-        no animation, as before this is set.
-
-        How far along it is (0: where it starts, 1: where it's placed)
-        follows curve: an array of 32-bit floats in the machine's byte
-        order, how far along at evenly spaced times from the start to the
-        end, 2 to 1024 of them (invalid_curve otherwise), straight between
-        them. They may go past 0 or 1 (overshooting). At the end it's
-        where it's placed, whatever the last one says. Its client is asked
-        for the new size at once; what it draws is stretched to the
-        rectangle it's drawn in meanwhile.
-
-        Placed again where it's going, it keeps going; placed somewhere
-        else on its way, it goes there from where it's drawn then.
-      </description>
-      <arg name="duration" type="uint" summary="milliseconds"/>
-      <arg name="curve" type="array" summary="32-bit floats"/>
-    </request>
-
-    <request name="set_spring">
-      <description summary="windows pulled to where they're placed by a spring">
-        As set_curve, in its place (until either is set again), but a
-        window is pulled to where it's placed by a spring until it settles
-        there, as if it weighed 1: stiffness is how hard (per second
-        squared), damping how much it's held back, as a ratio (1: there
-        quickest without overshooting; less: it bounces; more: it creeps).
-        Placed somewhere else on its way, it goes on from where it's drawn
-        at the speed it had, instead of from a standstill (unless the
-        transaction says where it starts: start_from). A stiffness of 0: no
-        animation. Stiffness below 0, or damping not above 0 (it'd never
-        settle): invalid_spring. Settled or not, it's where it's placed
-        after 10 seconds.
-      </description>
-      <arg name="stiffness" type="fixed"/>
-      <arg name="damping" type="fixed"/>
-    </request>
-
-    <request name="set_blur">
-      <description summary="how strongly what's behind windows is blurred">
-        For every window blurred behind (the transaction's blur), until
-        it's set again. What's below it is halved passes times, then
-        doubled back as many, sampled offset pixels apart each time: more
-        passes reach farther (about offset times 2^passes pixels), a bigger
-        offset is smoother. 1 to 8 passes, offset above 0 (invalid_blur
-        otherwise). Until it's set: 3 passes, offset 2.
-      </description>
-      <arg name="passes" type="uint"/>
-      <arg name="offset" type="fixed"/>
-    </request>
-
-    <request name="set_name">
-      <description summary="the window manager's name, for programs that ask">
-        Programs that ask which window manager runs (X's, as EWMH has it)
-        are told this name. Until it's set, and once the window manager is
-        gone: wayluck.
-      </description>
-      <arg name="name" type="string"/>
-    </request>
-
-    <enum name="error">
-      <entry name="not_own_toplevel" value="0"
-        summary="own_window's surface isn't a toplevel of the window manager's"/>
-      <entry name="invalid_curve" value="1"
-        summary="an animation's curve isn't 2 to 1024 floats, all numbers"/>
-      <entry name="invalid_blur" value="2"
-        summary="set_blur's passes aren't 1 to 8, or its offset isn't above 0"/>
-      <entry name="invalid_spring" value="3"
-        summary="a spring's stiffness is below 0, or its damping isn't above 0"/>
-    </enum>
 
     <request name="own_window">
-      <description summary="one of the window manager's own surfaces, as a window">
-        A surface of the window manager's own, with the xdg_toplevel role
-        (made before this; committed or not), to draw something of its own
-        among the windows: a preview, say. It's given a window object, as
-        the window event gives others' windows, and isn't announced with
-        one. It's placed, hidden, given a border and stacked like any other
-        (and a transaction that resizes it waits for it to redraw), but it's
-        never given the keyboard (focus on it is focus on none), and clients
-        that list windows (foreign toplevel lists, the picker) don't see it.
+      <description summary="one of the window manager's own toplevels, as a window">
+        A toplevel of the window manager's own client, given a window
+        object instead of being announced. It's placed, styled and waited
+        for like any other window, but it never gets the keyboard, and
+        clients that list windows don't see it.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_window_v1"/>
       <arg name="surface" type="object" interface="wl_surface"/>
     </request>
 
+    <enum name="error">
+      <entry name="not_own_toplevel" value="0"
+        summary="own_window's surface isn't a toplevel of the window manager's own"/>
+    </enum>
+
     <event name="unavailable">
       <description summary="another window manager is bound">
-        This manager does nothing; the client should destroy it.
+        Nothing is announced to this manager, and its requests are
+        ignored. It should be destroyed.
       </description>
     </event>
 
+    <event name="seat">
+      <arg name="id" type="new_id" interface="wayluck_wm_seat_v1"/>
+    </event>
+
+    <event name="effects">
+      <arg name="id" type="new_id" interface="wayluck_wm_effects_v1"/>
+    </event>
+
     <event name="output">
-      <description summary="a new output"/>
+      <description summary="a new monitor"/>
       <arg name="id" type="new_id" interface="wayluck_wm_output_v1"/>
     </event>
 
     <event name="window">
       <description summary="a new window">
-        A toplevel that wants to be shown, announced at its client's first
-        commit (an X window: once Xwayland has given it a surface):
-        its title, app_id, parent, size_hints and a
-        fullscreen_request, as far as its client set them up, follow at
-        once. Until a transaction places it, it isn't shown.
-
-        Its id is wayluck's name for it, in its log too: it stays the same
-        for the window's life and isn't reused.
+        Announced at its client's first commit. Until a transaction places
+        it, it isn't shown. id is wayluck's name for it, also in its log;
+        it's never reused.
       </description>
       <arg name="window" type="new_id" interface="wayluck_wm_window_v1"/>
-      <arg name="id" type="uint" summary="wayluck's id for it"/>
+      <arg name="id" type="uint"/>
+    </event>
+
+    <event name="layer">
+      <description summary="a new layer surface">
+        Announced once it's on an output. wayluck places it as its client
+        asks; the window manager only styles it.
+      </description>
+      <arg name="layer" type="new_id" interface="wayluck_wm_layer_v1"/>
     </event>
 
     <event name="ready">
-      <description summary="everything that existed at bind time has been sent"/>
-    </event>
-
-    <event name="pointer_position">
-      <description summary="the pointer moved here, in global coordinates"/>
-      <arg name="x" type="int"/>
-      <arg name="y" type="int"/>
+      <description summary="everything there was on binding has been announced"/>
     </event>
 
     <event name="picker_opened">
-      <description summary="the user is about to choose what to share">
-        Offer the workspaces the picker should list (offer_workspace), then
-        say so (offers_done). Wayluck draws the picker itself, over a
-        monitor: it's no window. Not sent again until picker_closed.
+      <description summary="the user is choosing what to share">
+        The workspaces the picker should list are offered in one
+        transaction (picker_offer); once it's applied, the picker shows
+        them, or after a moment without. Not sent again until
+        picker_closed.
       </description>
     </event>
 
     <event name="picker_closed">
       <description summary="the user chose, or cancelled">
-        Offered workspaces no longer need to be kept laid out (except one
-        shared: share_workspace).
+        Offered workspaces no longer need to be kept laid out, except one
+        being shared.
       </description>
     </event>
 
     <event name="share_workspace">
       <description summary="the user chose to share a workspace">
-        Sent before picker_closed. wayluck made output, a virtual output
-        modelled on the monitor the workspace was offered on, showing scene
-        (the scene it was offered with), for the portal to capture. Keep the
-        workspace laid out while it's shared, and keep output showing the
-        scene it's in (if that changes: shown, or not). When capture stops
-        (capture_stopped: also sent if none starts within a few seconds),
-        destroy output: it goes.
+        Sent before picker_closed. output is a virtual output modelled on
+        the monitor the workspace was offered on, showing scene. Keep the
+        workspace laid out, and output showing its scene, until
+        capture_stopped; then destroy output.
       </description>
       <arg name="output" type="new_id" interface="wayluck_wm_output_v1"/>
       <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
     </event>
+  </interface>
 
-    <event name="layer">
-      <description summary="a new layer surface">
-        A bar, wallpaper, notification or launcher (wlr-layer-shell),
-        announced once it's on an output. wayluck places it, as its client
-        asks; the window manager only gives it a look (a transaction's
-        layer requests). Its namespace, layer and output follow at once,
-        then done.
+  <interface name="wayluck_wm_seat_v1" version="1">
+    <description summary="the keyboard and the pointer"/>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="focus">
+      <description summary="give a window the keyboard">
+        Null: no window has it. The focused window is drawn as active.
       </description>
-      <arg name="layer" type="new_id" interface="wayluck_wm_layer_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="window" type="object" interface="wayluck_wm_window_v1" allow-null="true"/>
+    </request>
+
+    <request name="keymap">
+      <description summary="the keyboard's layout, by XKB names">
+        An empty string is XKB's default. A keymap XKB can't make fails the
+        transaction.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="model" type="string"/>
+      <arg name="layout" type="string"/>
+      <arg name="variant" type="string"/>
+      <arg name="options" type="string"/>
+    </request>
+
+    <request name="layout">
+      <description summary="switch to one of the keymap's layouts">
+        By its index in the keymap's layout list.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="index" type="uint"/>
+    </request>
+
+    <request name="grab_pointer">
+      <description summary="keep the pointer from clients, or give it back">
+        While it's grabbed, no client sees it move or its buttons.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="grabbed" type="uint" summary="1: grab it, 0: give it back"/>
+    </request>
+
+    <request name="warp_pointer">
+      <description summary="move the pointer, in global coordinates">
+        As if the user had moved it there.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+    </request>
+
+    <event name="pointer_position">
+      <description summary="the pointer moved, in global coordinates"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
     </event>
   </interface>
 
+  <interface name="wayluck_wm_effects_v1" version="1">
+    <description summary="how windows animate, and how strongly blur blurs">
+      The defaults for windows and layer surfaces not told otherwise.
+    </description>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="curve">
+      <description summary="how windows animate to where they're placed">
+        A window placed where it's already shown moves there over duration
+        milliseconds; one placed in a scene it isn't in appears there,
+        unless a window's start_from says where it starts. A duration of 0: no
+        animation, as until set.
+
+        How far along it is follows curve: 2 to 1024 32-bit floats in the
+        machine's byte order, evenly spaced in time from 0 at the start to
+        1 at the end, joined by straight lines. They may go past 0 or 1.
+        Its client is asked for the new size at once, and what it draws is
+        stretched meanwhile.
+
+        Placed again on its way, it goes there from where it's drawn.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="duration" type="uint" summary="milliseconds"/>
+      <arg name="curve" type="array" summary="32-bit floats"/>
+    </request>
+
+    <request name="spring">
+      <description summary="windows pulled to where they're placed by a spring">
+        In the curve's place: as if weighing 1, pulled with stiffness
+        (per second squared) and held back by damping, as a ratio: 1
+        settles fastest without overshooting, less bounces, more creeps.
+        Placed again on its way, it keeps the speed it had. A stiffness of
+        0: no animation. It's where it's placed after 10 seconds at most.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="stiffness" type="fixed"/>
+      <arg name="damping" type="fixed"/>
+    </request>
+
+    <request name="blur">
+      <description summary="how strongly what's behind is blurred">
+        Halved passes times, then doubled back, sampled offset pixels apart:
+        more passes reach farther, a bigger offset is smoother. Until set:
+        3 passes, offset 2.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="passes" type="uint"/>
+      <arg name="offset" type="fixed"/>
+    </request>
+  </interface>
+
   <interface name="wayluck_wm_output_v1" version="1">
-    <description summary="a monitor"/>
+    <description summary="a monitor, or a virtual output"/>
 
     <request name="destroy" type="destructor">
-      <description summary="forget the output (after removed)">
+      <description summary="forget it">
         A virtual output goes with it.
       </description>
     </request>
 
+    <request name="show">
+      <description summary="the scene an output shows">
+        From its top left corner. Null: none, only what's below windows.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="scene" type="object" interface="wayluck_wm_scene_v1" allow-null="true"/>
+    </request>
+
     <event name="name">
-      <description summary="its connector name, e.g. DP-1"/>
+      <description summary="its connector's name"/>
       <arg name="name" type="string"/>
     </event>
 
@@ -382,19 +394,10 @@
       <arg name="height" type="int"/>
     </event>
 
-    <event name="done">
-      <description summary="the events before this one describe the output's current state"/>
-    </event>
-
-    <event name="removed">
-      <description summary="the output is gone; destroy it"/>
-    </event>
-
     <event name="usable">
       <description summary="the part windows may use">
-        What bars and panels (layer-shell surfaces' exclusive zones) leave
-        of the output, in global coordinates: where windows should go.
-        Sent with geometry, and again when it changes, before done.
+        What layer surfaces' exclusive zones leave of it, in global
+        coordinates.
       </description>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
@@ -403,368 +406,62 @@
     </event>
 
     <event name="capture_started">
-      <description summary="someone is capturing it">
-        A client asked for frames of it (screen sharing, recording): what
-        it shows should be kept up to date. Sent once, when the first
-        capture starts.
+      <description summary="a client started capturing it">
+        Sent when the first capture starts.
       </description>
     </event>
 
     <event name="capture_stopped">
-      <description summary="no one is capturing it any more">
-        Every capture of it stopped: no frame asked for in the last second,
-        and none waiting for something to change. A virtual output nobody
-        captures can go.
+      <description summary="no client is capturing it any more">
+        No frame has been asked for in the last second, and none is
+        waiting for a change.
       </description>
     </event>
 
+    <event name="done"/>
 
+    <event name="destroyed">
+      <description summary="it was unplugged or disabled"/>
+    </event>
   </interface>
 
   <interface name="wayluck_wm_scene_v1" version="1">
-    <description summary="windows laid out together: a workspace">
-      Windows are placed in it by transactions (place); outputs show it
-      (show). A window is in one scene at most: placing it in another moves
-      it there.
+    <description summary="windows laid out together">
+      A window is in one scene at most: placing it in another moves it.
     </description>
 
     <request name="destroy" type="destructor">
       <description summary="forget the scene">
-        Its windows aren't in any scene any more (as after hide), and outputs
-        showing it show nothing.
+        Its windows are in no scene, and outputs showing it show nothing.
       </description>
     </request>
-  </interface>
 
-  <interface name="wayluck_wm_window_v1" version="1">
-    <description summary="a toplevel window"/>
-
-    <request name="destroy" type="destructor">
-      <description summary="forget the window (after closed)"/>
-    </request>
-
-    <request name="close">
-      <description summary="ask the client to close it"/>
-    </request>
-
-    <request name="set_curve">
-      <description summary="how this window moves to where it's placed">
-        As the manager's set_curve, for this window only, whatever the
-        manager's says, until it or set_spring is set again or unset.
-        A duration of 0: this window isn't animated. An invalid curve is the manager's
-        invalid_curve error.
-      </description>
-      <arg name="duration" type="uint" summary="milliseconds"/>
-      <arg name="curve" type="array" summary="32-bit floats"/>
-    </request>
-
-    <request name="unset_animation">
-      <description summary="move as the manager's set_curve says"/>
-    </request>
-
-    <request name="set_spring">
-      <description summary="how this window's pulled to where it's placed">
-        As the manager's set_spring, for this window only, whatever the
-        manager's says, until it's set again or unset. A stiffness of 0:
-        this window isn't animated. An invalid spring is the manager's
-        invalid_spring error.
-      </description>
-      <arg name="stiffness" type="fixed"/>
-      <arg name="damping" type="fixed"/>
-    </request>
-
-    <event name="title">
-      <arg name="title" type="string"/>
-    </event>
-
-    <event name="app_id">
-      <arg name="app_id" type="string"/>
-    </event>
-
-    <event name="closed">
-      <description summary="the window is gone; destroy it">
-        It's no longer shown, and placing it does nothing.
-      </description>
-    </event>
-
-    <event name="focus_request">
-      <description summary="the user clicked it">
-        wayluck doesn't focus it: the window manager decides, with a
-        transaction's focus.
-      </description>
-    </event>
-
-    <event name="pointer_enter">
-      <description summary="the pointer is over it now"/>
-    </event>
-
-    <event name="pointer_leave">
-      <description summary="the pointer isn't over it any more"/>
-    </event>
-
-    <event name="fullscreen_request">
-      <description summary="its client asked to be fullscreen">
-        F11 in a browser, say. Nothing changes unless the window manager
-        makes it so, with a transaction's fullscreen.
-      </description>
-    </event>
-
-    <event name="unfullscreen_request">
-      <description summary="its client asked to stop being fullscreen"/>
-    </event>
-
-    <event name="parent">
-      <description summary="the window it belongs to">
-        A dialog's main window, say (null: none). Sent with the window, and
-        again when its client changes it.
-      </description>
-      <arg name="parent" type="object" interface="wayluck_wm_window_v1" allow-null="true"/>
-    </event>
-
-    <event name="size_hints">
-      <description summary="the sizes its client can work with">
-        Its client's smallest and largest size (0: no limit). The same
-        smallest and largest: a window of one size, like a dialog or a
-        splash screen. Sent with the window, and again when they change.
-      </description>
-      <arg name="min_width" type="int"/>
-      <arg name="min_height" type="int"/>
-      <arg name="max_width" type="int"/>
-      <arg name="max_height" type="int"/>
-    </event>
-
-    <enum name="kind">
-      <entry name="normal" value="0" summary="an application's own window"/>
-      <entry name="dialog" value="1" summary="asks something, for its parent"/>
-      <entry name="utility" value="2" summary="a palette or toolbox, for its application"/>
-      <entry name="splash" value="3" summary="shown while its application starts"/>
-      <entry name="notification" value="4" summary="a passing message"/>
-      <entry name="menu" value="5" summary="a menu or tooltip it manages itself"/>
-      <entry name="toolbar" value="6" summary="a toolbar torn off its window"/>
-    </enum>
-
-    <event name="kind">
-      <description summary="what kind of window it is">
-        What its client says it is: an X window's type (_NET_WM_WINDOW_TYPE;
-        one without, with a parent: a dialog), a Wayland window's parent
-        (with one: a dialog). The same for either, so a window manager
-        treats them alike. Sent with the window, and again when it changes.
-      </description>
-      <arg name="kind" type="uint" enum="kind"/>
-    </event>
-
-    <enum name="hint" bitfield="true">
-      <entry name="above" value="1" summary="to be kept above the others"/>
-      <entry name="aspect" value="2" summary="to keep its shape: width to height fixed"/>
-    </enum>
-
-    <event name="hints">
-      <description summary="how its client would like it kept">
-        What its client asks of its window manager, besides its size
-        limits: an X window's _NET_WM_STATE (above, or on every workspace)
-        and the aspect in its WM_NORMAL_HINTS (the smallest and largest
-        the same). Sent with the window, and again when they change.
-      </description>
-      <arg name="hints" type="uint" enum="hint"/>
-    </event>
-
-    <event name="attention">
-      <description summary="it wants the user to look at it, or no longer">
-        Its client wants the user's attention: an X window urgent
-        (WM_HINTS) or demanding attention (_NET_WM_STATE), or a Wayland
-        window asking to be brought forward with no right to
-        (xdg-activation, its token from no recent input of its own). Until
-        it's focused, or its client says it no longer does. Sent with the
-        window, and again when it changes.
-      </description>
-      <arg name="on" type="uint" summary="1: it does, 0: it no longer does"/>
-    </event>
-
-    <event name="workspace_request">
-      <description summary="it's asked to be on a workspace">
-        A program asked (a pager, or the window's own, by X's
-        _NET_WM_DESKTOP) for it to be on workspace; null: on all of them.
-        The window manager decides: window_workspace, or not.
-      </description>
-      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1" allow-null="true"/>
-    </event>
-
-    <event name="activate_request">
-      <description summary="it's asked to be brought forward">
-        Its client asked, with the right to: a Wayland client with a token
-        from input the user just gave it (xdg-activation), an X client or
-        pager by _NET_ACTIVE_WINDOW. The window manager decides: focus it,
-        show its workspace, or not.
-      </description>
-    </event>
-
-    <event name="done">
-      <description summary="that's all, for now">
-        Sent once wayluck has said all it has to about the window for
-        now: after what it comes with (names, parent, kind, size limits,
-        hints, a fullscreen request), and after each lot of changes to
-        them. A window manager decides with all of them, not some: placing
-        a new window, say, after its first done.
-      </description>
-    </event>
-  </interface>
-
-  <interface name="wayluck_wm_key_binding_v1" version="1">
-    <description summary="a key combination the window manager has"/>
-
-    <request name="destroy" type="destructor">
-      <description summary="give it back to clients"/>
-    </request>
-
-    <event name="pressed">
-      <description summary="the user pressed it"/>
-    </event>
-  </interface>
-
-  <interface name="wayluck_wm_button_binding_v1" version="1">
-    <description summary="a pointer button combination the window manager has"/>
-
-    <request name="destroy" type="destructor">
-      <description summary="give it back to clients"/>
-    </request>
-
-    <event name="pressed">
-      <description summary="the user pressed it"/>
-    </event>
-
-    <event name="released">
-      <description summary="the user let go of the button"/>
-    </event>
-  </interface>
-
-  <interface name="wayluck_wm_transaction_v1" version="1">
-    <description summary="changes applied together">
-      Requests made before commit are collected, not applied. After commit,
-      the transaction takes no more requests; wayluck answers with applied
-      or failed, and then it should be destroyed. Commit the next one only
-      once this one is answered: one committed before fails, and none of it
-      is applied.
-    </description>
-
-    <enum name="error">
-      <entry name="already_committed" value="0" summary="a request after commit"/>
-    </enum>
-
-    <request name="destroy" type="destructor">
-      <description summary="drop it; uncommitted changes are discarded"/>
-    </request>
-
-    <request name="place">
-      <description summary="put a window in a scene, at a rectangle">
-        Coordinates relative to the scene's top left corner. The client is
-        asked to take that size; whatever size it commits, the window is
-        drawn at x, y. If it was in another scene, it leaves that one.
-
-        Stacking: the windows a transaction places in a scene go above every
-        other window in it, in the order they're placed, the last on top.
-      </description>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="x" type="int"/>
-      <arg name="y" type="int"/>
-      <arg name="width" type="int"/>
-      <arg name="height" type="int"/>
-    </request>
-
-    <request name="hide">
-      <description summary="take a window out of its scene">
-        It isn't drawn anywhere until it's placed again.
-      </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-    </request>
-
-    <request name="scene_size">
+    <request name="size">
       <description summary="the size a scene is laid out for">
-        Usually that of the output it's shown on. Previews scale a scene by
-        it. A scene's size is 0x0 until it's given one: then it's drawn, but
-        not scaled.
+        Previews scale a scene by it. Until set, 0x0: drawn, but not
+        scaled.
       </description>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
-    </request>
-
-    <request name="show">
-      <description summary="what an output shows">
-        A scene, drawn from the output's top left corner (null: nothing, only
-        what's below windows, like wallpapers). Several outputs may show the
-        same scene. An output shows nothing until it's given a scene.
-      </description>
-      <arg name="output" type="object" interface="wayluck_wm_output_v1"/>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1" allow-null="true"/>
-    </request>
-
-    <request name="commit">
-      <description summary="apply everything in this transaction, together"/>
-    </request>
-
-    <request name="focus">
-      <description summary="give a window the keyboard">
-        With no window, no window has it. The focused window is drawn as
-        active; where it stacks is up to place.
-      </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1" allow-null="true"/>
-    </request>
-
-    <request name="border">
-      <description summary="draw a border around a window">
-        width pixels wide, outside the window's rectangle (place gives the
-        rectangle inside it); 0 draws none. Colours are 0xAARRGGBB, one
-        for each side. A window has no border until it's given one.
-
-        The rectangle's corners are rounded radius pixels (what the client
-        draws there is cut off), and the border's follow them; 0: square.
-      </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="width" type="uint"/>
-      <arg name="top" type="uint"/>
-      <arg name="right" type="uint"/>
-      <arg name="bottom" type="uint"/>
-      <arg name="left" type="uint"/>
-      <arg name="radius" type="uint"/>
-    </request>
-
-    <request name="shadow">
-      <description summary="draw a shadow below a window">
-        The shape of the window and its border (with their rounded
-        corners), grown by spread pixels on each side (negative: shrunk),
-        moved by x, y, and blurred about blur pixels each way, in colour
-        0xAARRGGBB. It's not drawn under the window itself, so a translucent
-        window doesn't show it through. A colour with no alpha draws none; a
-        window has none until it's given one.
-      </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="blur" type="uint"/>
-      <arg name="spread" type="int"/>
-      <arg name="x" type="int"/>
-      <arg name="y" type="int"/>
-      <arg name="color" type="uint"/>
     </request>
 
     <request name="outlines">
-      <description summary="a scene's outlines, from now on">
-        A scene's outlines (a group's, say) are those the outline requests
-        after this one, in this transaction, add to it: none, if none do. A
-        scene has none until it's given some.
+      <description summary="clear a scene's outlines">
+        It then has those the outline requests after this one, in
+        this transaction, add.
       </description>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
     </request>
 
     <request name="outline">
-      <description summary="draw an outline on a scene">
-        A line line_width pixels wide along the inside of a rectangle (in the
-        scene), in colour 0xAARRGGBB, below the scene's windows. Its corners
-        are rounded as a border's: radius pixels on its inside, radius plus
-        line_width outside; 0, square. Only what's inside the clip rectangle
-        is drawn. Added to those an outlines request before it, in this
-        transaction, started with.
+      <description summary="an outline drawn on a scene, below its windows">
+        line_width pixels wide along the inside of a rectangle, in colour
+        0xAARRGGBB. Its corners are rounded as a border's: radius pixels
+        inside, radius plus line_width outside; 0 is square. Only what's
+        inside the clip rectangle is drawn.
       </description>
-      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
       <arg name="width" type="int"/>
@@ -777,6 +474,83 @@
       <arg name="color" type="uint"/>
       <arg name="radius" type="uint"/>
     </request>
+  </interface>
+
+  <interface name="wayluck_wm_window_v1" version="1">
+    <description summary="a toplevel window"/>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="place">
+      <description summary="put a window in a scene, at a rectangle">
+        Relative to the scene's top left corner. Its client is asked for
+        that size; whatever size it commits, it's drawn from x, y. Windows
+        placed in a scene go above the others in it, in the order they're
+        placed.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="hide">
+      <description summary="take a window out of its scene"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="close">
+      <description summary="ask its client to close it"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="border">
+      <description summary="a border around a window">
+        width pixels wide, outside the rectangle it's placed at; 0 draws
+        none. Colours are 0xAARRGGBB, one per side. The rectangle's corners
+        are rounded radius pixels, cutting off what its client draws there,
+        and the border's corners follow; 0 is square.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="width" type="uint"/>
+      <arg name="top" type="uint"/>
+      <arg name="right" type="uint"/>
+      <arg name="bottom" type="uint"/>
+      <arg name="left" type="uint"/>
+      <arg name="radius" type="uint"/>
+    </request>
+
+    <request name="shadow">
+      <description summary="a shadow below a window">
+        The window and its border's shape, grown by spread pixels on each
+        side (negative shrinks it), moved by x, y, blurred about blur
+        pixels, in colour 0xAARRGGBB. It isn't drawn under the window
+        itself. A colour with no alpha draws none.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="blur" type="uint"/>
+      <arg name="spread" type="int"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="color" type="uint"/>
+    </request>
+
+    <enum name="blur">
+      <entry name="client" value="0" summary="where its client asks, if it does"/>
+      <entry name="off" value="1" summary="nowhere"/>
+      <entry name="on" value="2" summary="behind all of it"/>
+    </enum>
+
+    <request name="blur">
+      <description summary="blur what's behind a window">
+        Seen where the window is translucent, within its rounded corners.
+        Until set: client.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="blur" type="uint" enum="blur"/>
+    </request>
 
     <enum name="edges" bitfield="true">
       <entry name="none" value="0"/>
@@ -787,84 +561,198 @@
     </enum>
 
     <request name="tiled">
-      <description summary="say which edges of a window are tiled">
-        The edges that meet other windows or the output's: the client is
-        told (xdg_toplevel's tiled states), and draws for it, e.g. without
-        shadows, and without rounding its size to whole character cells.
-        A window has none until it's given some.
+      <description summary="which edges of a window meet others">
+        Its client is told, and draws for it.
       </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="edges" type="uint" summary="the edges enum's bits"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="edges" type="uint" enum="edges"/>
     </request>
 
     <request name="fullscreen">
-      <description summary="tell a window whether it's fullscreen">
-        The client is told (xdg_toplevel's fullscreen state) and draws
-        for it, without its own chrome. Where it goes, and how big, is
-        still up to place. A window isn't fullscreen until it's told so.
+      <description summary="whether a window is fullscreen">
+        Its client is told, and draws for it. Where it goes and how big is
+        still up to place.
       </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="fullscreen" type="uint" summary="1: it is, 0: it isn't"/>
     </request>
 
-    <request name="instant">
-      <description summary="a window this transaction places isn't animated">
-        The window (null: every window this transaction places) is drawn
-        where it's placed at once, and one on its way stops there: for a
-        window dragged, say, placed again and again as the pointer moves,
-        while windows making room for it are animated.
+    <request name="workspace">
+      <description summary="which workspace a window is on">
+        Null: all of them. Told to clients that list workspaces.
       </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1" allow-null="true"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1" allow-null="true"/>
+    </request>
+
+    <request name="curve">
+      <description summary="how it animates, instead of the effects' default">
+        As the effects' curve, for this window. A duration of 0: it isn't
+        animated.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="duration" type="uint" summary="milliseconds"/>
+      <arg name="curve" type="array" summary="32-bit floats"/>
+    </request>
+
+    <request name="spring">
+      <description summary="how it animates, instead of the effects' default">
+        As the effects' spring, for this window. A stiffness of 0: it isn't
+        animated.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="stiffness" type="fixed"/>
+      <arg name="damping" type="fixed"/>
+    </request>
+
+    <request name="default_animation">
+      <description summary="it animates as the effects say again"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="instant">
+      <description summary="if this transaction places it, it isn't animated">
+        It's drawn where it's placed at once, stopping if it was on its
+        way.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
     </request>
 
     <request name="start_from">
       <description summary="where a window placed in this transaction starts">
-        Drawn moving from this rectangle (x, y, width, height, relative to
-        its scene's top left corner, as place's) to where it's placed, as
-        its animation says (set_curve or set_spring): a window appearing, sliding in
-        or growing, say. It fails the transaction if the window isn't
-        placed in it, or if a size isn't positive. Not animated (a
-        duration of 0, or instant): it's ignored.
+        It's drawn moving from this rectangle, relative to its scene, to
+        where it's placed. It fails the transaction if the window isn't
+        placed in it, or if a size isn't positive. Ignored if the window
+        isn't animated.
       </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
     </request>
 
-    <enum name="blur">
-      <entry name="client" value="0"
-        summary="where its client asks (ext_background_effect_v1), if it does"/>
-      <entry name="off" value="1" summary="nowhere, whatever its client asks"/>
-      <entry name="on" value="2" summary="behind all of it"/>
+    <event name="title">
+      <arg name="title" type="string"/>
+    </event>
+
+    <event name="app_id">
+      <arg name="app_id" type="string"/>
+    </event>
+
+    <event name="parent">
+      <description summary="the window it belongs to"/>
+      <arg name="parent" type="object" interface="wayluck_wm_window_v1" allow-null="true"/>
+    </event>
+
+    <event name="size_hints">
+      <description summary="the sizes its client can work with">
+        0 is no limit. The same smallest and largest: it has one size.
+      </description>
+      <arg name="min_width" type="int"/>
+      <arg name="min_height" type="int"/>
+      <arg name="max_width" type="int"/>
+      <arg name="max_height" type="int"/>
+    </event>
+
+    <enum name="kind">
+      <entry name="normal" value="0"/>
+      <entry name="dialog" value="1"/>
+      <entry name="utility" value="2"/>
+      <entry name="splash" value="3"/>
+      <entry name="notification" value="4"/>
+      <entry name="menu" value="5"/>
+      <entry name="toolbar" value="6"/>
     </enum>
 
-    <request name="blur">
-      <description summary="blur what's behind a window">
-        What's below the window, blurred as set_blur says, drawn behind it
-        (inside its rounded corners): seen where the window is
-        translucent. Until it's told: client.
+    <event name="kind">
+      <description summary="what kind of window it is">
+        From an X window's type, or a Wayland window's parent: a window
+        with a parent and no type is a dialog.
       </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="blur" type="uint" enum="blur"/>
-    </request>
+      <arg name="kind" type="uint" enum="kind"/>
+    </event>
 
-    <request name="layer_corners">
-      <description summary="round a layer surface's corners">
-        Its corners cut off, rounded radius pixels, as a window's with a
-        border's radius; its shadow and blur take that shape. Until it's
-        told: 0, square. A layer surface gone by then is let be.
+    <enum name="hint" bitfield="true">
+      <entry name="above" value="1" summary="to be kept above the others"/>
+      <entry name="aspect" value="2" summary="to keep its aspect ratio"/>
+    </enum>
+
+    <event name="hints">
+      <description summary="how its client would like it kept"/>
+      <arg name="hints" type="uint" enum="hint"/>
+    </event>
+
+    <event name="attention">
+      <description summary="whether it wants the user's attention">
+        Until it's focused, or its client no longer does.
       </description>
-      <arg name="layer" type="object" interface="wayluck_wm_layer_v1"/>
+      <arg name="on" type="uint" summary="1: it does, 0: it no longer does"/>
+    </event>
+
+    <event name="pointer_enter">
+      <description summary="the pointer is over it"/>
+    </event>
+
+    <event name="pointer_leave">
+      <description summary="the pointer is no longer over it"/>
+    </event>
+
+    <event name="focus_request">
+      <description summary="the user clicked it">
+        It isn't focused unless the window manager focuses it.
+      </description>
+    </event>
+
+    <event name="fullscreen_request">
+      <description summary="its client asked to be fullscreen">
+        Nothing changes unless the window manager makes it so.
+      </description>
+    </event>
+
+    <event name="unfullscreen_request">
+      <description summary="its client asked to stop being fullscreen"/>
+    </event>
+
+    <event name="workspace_request">
+      <description summary="a client asked for it to be on a workspace">
+        Null: on all of them.
+      </description>
+      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1" allow-null="true"/>
+    </event>
+
+    <event name="activate_request">
+      <description summary="its client asked for it to be brought forward">
+        Only sent when the client has the right to, from recent input.
+      </description>
+    </event>
+
+    <event name="done"/>
+
+    <event name="destroyed">
+      <description summary="its client closed it, or went away"/>
+    </event>
+  </interface>
+
+  <interface name="wayluck_wm_layer_v1" version="1">
+    <description summary="a layer surface"/>
+
+    <request name="destroy" type="destructor"/>
+
+    <request name="corners">
+      <description summary="round a layer surface's corners">
+        radius pixels, cutting off what its client draws there; its shadow
+        and blur follow. 0 is square.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="radius" type="uint"/>
     </request>
 
-    <request name="layer_shadow">
-      <description summary="draw a shadow below a layer surface">
-        As shadow, for a layer surface: around its shape (layer_corners).
+    <request name="shadow">
+      <description summary="a shadow below a layer surface">
+        As a window's, around its shape.
       </description>
-      <arg name="layer" type="object" interface="wayluck_wm_layer_v1"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="blur" type="uint"/>
       <arg name="spread" type="int"/>
       <arg name="x" type="int"/>
@@ -872,60 +760,12 @@
       <arg name="color" type="uint"/>
     </request>
 
-    <request name="layer_blur">
+    <request name="blur">
       <description summary="blur what's behind a layer surface">
-        As blur, for a layer surface. Until it's told: client.
+        As a window's. Until set: client.
       </description>
-      <arg name="layer" type="object" interface="wayluck_wm_layer_v1"/>
-      <arg name="blur" type="uint" enum="blur"/>
-    </request>
-
-    <request name="workspace_name">
-      <description summary="name a workspace"/>
-      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1"/>
-      <arg name="name" type="string"/>
-    </request>
-
-    <request name="workspace_output">
-      <description summary="say which output a workspace is on">
-        Null: none in particular.
-      </description>
-      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1"/>
-      <arg name="output" type="object" interface="wayluck_wm_output_v1" allow-null="true"/>
-    </request>
-
-    <request name="workspace_state">
-      <description summary="say what state a workspace is in"/>
-      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1"/>
-      <arg name="state" type="uint" enum="wayluck_wm_workspace_v1.state"/>
-    </request>
-
-    <request name="window_workspace">
-      <description summary="say which workspace a window is on">
-        Null: on all of them. Until it's told, and once its workspace is
-        destroyed, nothing is said of it.
-      </description>
-      <arg name="window" type="object" interface="wayluck_wm_window_v1"/>
-      <arg name="workspace" type="object" interface="wayluck_wm_workspace_v1" allow-null="true"/>
-    </request>
-
-    <event name="applied">
-      <description summary="the changes are on screen"/>
-    </event>
-
-    <event name="failed">
-      <description summary="nothing was applied">
-        For example, a window in it was closed first.
-      </description>
-      <arg name="reason" type="string"/>
-    </event>
-  </interface>
-
-  <interface name="wayluck_wm_layer_v1" version="1">
-    <description summary="a layer surface: a bar, wallpaper, notification"/>
-
-    <request name="destroy" type="destructor">
-      <description summary="forget it (after closed)"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="blur" type="uint" enum="wayluck_wm_window_v1.blur"/>
     </request>
 
     <enum name="layer">
@@ -936,44 +776,33 @@
     </enum>
 
     <event name="namespace">
-      <description summary="what its client calls it">
-        Its client's name for what it is ("waybar", "notifications"): the
-        same for its life. Sent with it.
-      </description>
+      <description summary="what its client calls it"/>
       <arg name="namespace" type="string"/>
     </event>
 
     <event name="layer">
       <description summary="which layer it's on">
-        Background and bottom: below windows; top and overlay: above them.
-        Sent with it, and again when its client moves it.
+        Background and bottom are below windows; top and overlay, above.
       </description>
       <arg name="layer" type="uint" enum="layer"/>
     </event>
 
     <event name="output">
       <description summary="the output it's on">
-        Sent with it (null: an output the window manager doesn't know).
+        Null: an output the window manager has no object for.
       </description>
       <arg name="output" type="object" interface="wayluck_wm_output_v1" allow-null="true"/>
     </event>
 
-    <event name="done">
-      <description summary="that's all, for now">
-        After what it comes with, and after each lot of changes.
-      </description>
-    </event>
+    <event name="done"/>
 
-    <event name="closed">
-      <description summary="it's gone; destroy it"/>
+    <event name="destroyed">
+      <description summary="its client destroyed it, or its output went"/>
     </event>
   </interface>
 
   <interface name="wayluck_wm_workspace_v1" version="1">
-    <description summary="a workspace, as programs that list them see it">
-      Made by the manager's workspace request; what's said of it, by
-      transactions.
-    </description>
+    <description summary="a workspace, as clients that list them see it"/>
 
     <request name="destroy" type="destructor">
       <description summary="it's no longer listed"/>
@@ -985,11 +814,87 @@
       <entry name="hidden" value="4" summary="better not listed"/>
     </enum>
 
-    <event name="activate_request">
-      <description summary="it's asked to be shown">
-        A program asked: a bar or a pager, by X's _NET_CURRENT_DESKTOP. The
-        window manager decides: show it, or not.
+    <request name="name">
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="name" type="string"/>
+    </request>
+
+    <request name="output">
+      <description summary="the output a workspace is on">
+        Null: none in particular.
       </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="output" type="object" interface="wayluck_wm_output_v1" allow-null="true"/>
+    </request>
+
+    <request name="state">
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="state" type="uint" enum="state"/>
+    </request>
+
+    <event name="activate_request">
+      <description summary="a client asked for it to be shown"/>
+    </event>
+  </interface>
+
+  <interface name="wayluck_wm_key_binding_v1" version="1">
+    <description summary="a key combination the window manager has"/>
+
+    <request name="destroy" type="destructor">
+      <description summary="give it back to clients"/>
+    </request>
+
+    <event name="pressed"/>
+  </interface>
+
+  <interface name="wayluck_wm_button_binding_v1" version="1">
+    <description summary="a pointer button combination the window manager has"/>
+
+    <request name="destroy" type="destructor">
+      <description summary="give it back to clients"/>
+    </request>
+
+    <event name="pressed"/>
+
+    <event name="released"/>
+  </interface>
+
+  <interface name="wayluck_wm_transaction_v1" version="1">
+    <description summary="changes applied together">
+      Changes are requests on the objects they change, each given the
+      transaction it's in.
+    </description>
+
+    <enum name="error">
+      <entry name="already_committed" value="0" summary="a change or commit after commit"/>
+      <entry name="invalid_curve" value="1"
+        summary="a curve isn't 2 to 1024 floats, all numbers"/>
+      <entry name="invalid_spring" value="2"
+        summary="a spring's stiffness is below 0, or its damping isn't above 0"/>
+      <entry name="invalid_blur" value="3"
+        summary="blur passes aren't 1 to 8, or the offset isn't above 0"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="uncommitted changes are discarded"/>
+    </request>
+
+    <request name="commit"/>
+
+    <request name="instant">
+      <description summary="no window this transaction places is animated">
+        Each is drawn where it's placed at once, stopping if it was on its
+        way.
+      </description>
+    </request>
+
+    <event name="applied">
+      <description summary="the changes are shown"/>
+    </event>
+
+    <event name="failed">
+      <description summary="nothing was applied"/>
+      <arg name="reason" type="string"/>
     </event>
   </interface>
 </protocol>

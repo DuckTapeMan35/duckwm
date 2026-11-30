@@ -5,17 +5,13 @@ const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
 const keys = @import("keys.zig");
 
-/// A button combination core grabbed, as wayluck holds it.
 pub const Binding = struct {
     state: *State,
     obj: *wayluck.WmButtonBindingV1,
-    /// X-style (1 left, 2 middle, 3 right), which is what core speaks.
     button: types.Button,
     mods: types.Mods,
 };
 
-/// Replace every button grab with grabs. A grab with no button covers left,
-/// middle and right, like X's AnyButton for the buttons that matter here.
 pub fn set_grabs(s: *State, grabs: []const types.PointerGrab) void {
     ungrab_all(s);
     const manager = s.manager orelse return;
@@ -26,7 +22,7 @@ pub fn set_grabs(s: *State, grabs: []const types.PointerGrab) void {
         for (list) |button| {
             const code = linux_button(button) orelse continue;
             const b = s.allocator.create(Binding) catch continue;
-            const obj = manager.bindButton(code, g.mods & keys.known_mods) catch {
+            const obj = manager.bindButton(code, @bitCast(g.mods & keys.known_mods)) catch {
                 s.allocator.destroy(b);
                 continue;
             };
@@ -103,16 +99,14 @@ pub fn clicked(s: *State, h: types.WindowHandle) void {
 }
 
 // ---- drags ----
-/// A drag starts: the pointer is core's until release.
 pub fn capture(s: *State) void {
     if (s.captured) return;
-    const manager = s.manager orelse return;
     s.captured = true;
-    manager.grabPointer();
+    s.seat_changes.grab = true;
 }
 
 pub fn release(s: *State) void {
     if (!s.captured) return;
     s.captured = false;
-    if (s.manager) |m| m.ungrabPointer();
+    s.seat_changes.grab = false;
 }
