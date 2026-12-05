@@ -46,11 +46,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796258264,
-        "narHash": "sha256-Dt1oppywmbmSaSMg6x+9JSPka/98+fQNyWVxCBBIIIM=",
+        "lastModified": 1796430524,
+        "narHash": "sha256-/ug9ZVb5TggwNZiopS3F1E36w9HbH11kcHbZgcaMK/A=",
         "owner": "DuckTapeMan35",
         "repo": "wayluck",
-        "rev": "cfb41e49b526414dae2b37701a7faa9f4c23088c",
+        "rev": "04652ddc7c2fe3b94973a27f513346915194b159",
         "type": "github"
       },
       "original": {
