@@ -142,6 +142,9 @@ fn spawn_now(argv: []const [:0]u8) !void {
         _ = c.setsid();
         const pid2 = c.fork();
         if (pid2 == 0) {
+            // Some programs (slurp) read their input to its end before they start.
+            const nothing = c.open("/dev/null", c.O_RDONLY);
+            if (nothing >= 0) _ = c.dup2(nothing, 0);
             _ = c.execvp(argv_buf[0].?, @ptrCast(&argv_buf));
             c.exit(1);
         }
