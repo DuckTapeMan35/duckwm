@@ -359,6 +359,11 @@ pub fn set_spring(wm: *WM, args: Args(.set_spring), _: Allocator) !Value {
     return .nil;
 }
 
+pub fn set_workspace_slide(wm: *WM, args: Args(.set_workspace_slide), _: Allocator) !Value {
+    wm.workspace_slide = args.direction;
+    return .nil;
+}
+
 pub fn message(wm: *WM, args: Args(.message), _: Allocator) !Value {
     try input_bar.message(wm, args.text, args.timeout_ms);
     return .nil;

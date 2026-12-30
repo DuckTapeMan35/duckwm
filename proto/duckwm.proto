@@ -573,6 +573,16 @@ message SetSpring {
   double damping = 2;
 }
 
+enum WorkspaceSlide {
+  WORKSPACE_SLIDE_NONE = 0;
+  WORKSPACE_SLIDE_HORIZONTAL = 1;
+  WORKSPACE_SLIDE_VERTICAL = 2;
+}
+
+message SetWorkspaceSlide {
+  WorkspaceSlide direction = 1;
+}
+
 message SwitchToWorkspace {
   uint32 index = 1;
 }
@@ -1033,6 +1043,7 @@ message Command {
     SetLayerShadow set_layer_shadow = 636;
     SetLayerBlur set_layer_blur = 637;
     SetSpring set_spring = 638;
+    SetWorkspaceSlide set_workspace_slide = 639;
     SwitchToWorkspace switch_to_workspace = 700;
     SendToWorkspace send_to_workspace = 701;
     One enter_workspace_by_id = 702;

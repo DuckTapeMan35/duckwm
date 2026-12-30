@@ -828,6 +828,15 @@ test "set_spring reaches the backend; a spring wayluck would refuse doesn't" {
     try std.testing.expectEqual(types.Spring{ .stiffness = 400, .damping = 0.5 }, h.backend().spring.?);
 }
 
+test "set_workspace_slide takes a direction, and nothing else" {
+    var h = try Harness.init(std.testing.allocator,
+        \\wm.set_workspace_slide("vertical")
+        \\assert(not pcall(wm.set_workspace_slide, "sideways"), "no such direction")
+    );
+    defer h.deinit();
+    try std.testing.expectEqual(.vertical, h.wm.workspace_slide);
+}
+
 // ---- monitors ----
 test "monitors: a floating window stays where it was on its monitor when one left of it goes" {
     var h = try Harness.init(std.testing.allocator,

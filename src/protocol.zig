@@ -45,6 +45,7 @@ pub const LayoutSpec = struct { nodes: []const NodeSpec };
 pub const NodeId = u32;
 
 pub const WorkspaceSwitchMode = enum { none, previous };
+pub const WorkspaceSlide = enum { none, horizontal, vertical };
 
 pub const WindowHandle = u64;
 pub const Mods = u32;
@@ -296,6 +297,7 @@ pub const CommandId = enum(u32) {
     set_layer_shadow = 636,
     set_layer_blur = 637,
     set_spring = 638,
+    set_workspace_slide = 639,
 
     // workspaces: 700-799
     switch_to_workspace = 700,
@@ -578,6 +580,7 @@ pub const Command = union(CommandId) {
     set_layer_shadow: struct { id: NodeId, blur: u32, spread: i32, x: i32, y: i32, color: u32 }, // 636
     set_layer_blur: struct { id: NodeId, blur: Blur }, // 637
     set_spring: struct { stiffness: f64, damping: f64 }, // 638
+    set_workspace_slide: struct { direction: WorkspaceSlide }, // 639
 
     // workspaces
     switch_to_workspace: struct { index: u32 }, // 700

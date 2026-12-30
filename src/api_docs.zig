@@ -1505,6 +1505,13 @@ pub const entries = [_]ApiEntry{
         .ret = "nil",
     },
     .{
+        .category = "Appearance",
+        .name = "set_workspace_slide",
+        .desc = "Set which way workspaces slide when switching between them, moving as set_curve or set_spring says. 'horizontal' brings a later workspace in from the right and an earlier one from the left; 'vertical' from the bottom and the top; 'none' switches at once. Only on wayluck: other backends ignore it.",
+        .params = &.{.{ .name = "direction", .typ = "'none'|'horizontal'|'vertical'" }},
+        .ret = "nil",
+    },
+    .{
         .name = "set_indicator_color",
         .category = "Appearance",
         .desc = "Set the indicator color shared by every node. Indicators already shown are recolored immediately.",

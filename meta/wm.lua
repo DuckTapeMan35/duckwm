@@ -882,6 +882,10 @@ function wm.set_curve(duration_ms, curve) end
 ---@param damping number
 function wm.set_spring(stiffness, damping) end
 
+--- Set which way workspaces slide when switching between them, moving as set_curve or set_spring says. 'horizontal' brings a later workspace in from the right and an earlier one from the left; 'vertical' from the bottom and the top; 'none' switches at once. Only on wayluck: other backends ignore it.
+---@param direction 'none'|'horizontal'|'vertical'
+function wm.set_workspace_slide(direction) end
+
 --- Set the indicator color shared by every node. Indicators already shown are recolored immediately.
 ---@param color integer
 function wm.set_indicator_color(color) end

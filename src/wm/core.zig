@@ -60,6 +60,7 @@ pub const WM = struct {
     /// Where switch mode "previous" goes back to.
     previous_graph: ?*Graph = null,
     workspace_switch_mode: navigation.WorkspaceSwitchMode = .none,
+    workspace_slide: protocol.WorkspaceSlide = .horizontal,
     /// The workspaces entered on the way to the current one, outermost first.
     workspace_stack: std.ArrayListUnmanaged(*Graph) = .empty,
     /// Next workspace number per nesting level.

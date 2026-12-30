@@ -168,6 +168,7 @@ end)
 
 section("animation", function()
 	wm.set_curve(100, "ease_in_out")
+	wm.set_workspace_slide("horizontal") -- or "vertical", "none"
 end)
 
 section("prompt keys", function()
@@ -210,44 +211,100 @@ end)
 -- and hides it; Super+Shift+Escape puts it back in the tiling. A window
 -- of class "scratchpad" becomes it by itself.
 section("scratchpad", function()
-	local pad = nil
+	local SCRATCH_CLASS = "scratchpad"
+	local SCRATCH_NAME = "scratchpad" -- kept on the window across reloads
+	local released = {} -- windows let go of: the rule leaves them alone
 
-	local function alive()
-		if pad ~= nil and wm.get_node_type(pad) == nil then
-			pad = nil
-		end
-		return pad ~= nil
+	local function is_scratch(id)
+		return (wm.get_window_class(id) or "") == SCRATCH_CLASS
 	end
 
-	bind(M, "s", "scratchpad", function()
-		if not alive() then
-			pad = wm.get_focused()
-			if not pad then
-				return
+	-- After a reload, find the scratchpad again: by the name we gave it, then by
+	-- class, then whatever is stashed.
+	local function find_scratchpad()
+		local ok, named = pcall(wm.find, SCRATCH_NAME)
+		if ok and named then
+			return named
+		end
+		local stashed = wm.get_scratchpad()
+		for _, id in ipairs(stashed) do
+			if is_scratch(id) then
+				return id
 			end
 		end
-		wm.scratchpad_toggle(pad --[[@as integer]])
-	end)
+		for _, id in ipairs(wm.get_all_windows()) do
+			if is_scratch(id) then
+				return id
+			end
+		end
+		return stashed[#stashed]
+	end
 
-	bind(M | S, "Escape", "release scratchpad", function()
-		if not alive() then
+	---@type integer?
+	local scratchpad = nil
+
+	-- Make a window the scratchpad, and name it so a reload can find it.
+	local function adopt(id)
+		scratchpad = id
+		pcall(wm.set_name, id, SCRATCH_NAME)
+	end
+
+	local found = find_scratchpad()
+	if found then
+		adopt(found)
+	end
+
+	-- The scratchpad, if it's still there.
+	local function scratchpad_alive()
+		if scratchpad ~= nil and wm.get_node_type(scratchpad) == nil then
+			scratchpad = nil
+		end
+		return scratchpad
+	end
+
+	local function toggle_scratchpad()
+		local pad = scratchpad_alive() or wm.get_focused()
+		if not pad then
 			return
 		end
-		wm.scratchpad_show(pad --[[@as integer]]) -- onto this workspace, focused
-		wm.toggle_floating() -- it floats: toggling drops it into the tiling
-		pad = nil
-	end)
+		adopt(pad)
+		wm.scratchpad_toggle(pad)
+	end
+
+	local function release_scratchpad()
+		local pad = scratchpad_alive()
+		if not pad then
+			return
+		end
+		wm.scratchpad_show(pad)
+		wm.toggle_floating()
+		wm.set_name(pad, nil)
+		released[pad] = true
+		scratchpad = nil
+	end
 
 	wm.add_rule(function(event, id)
-		if event ~= "prop" or id == pad then
+		if event ~= "prop" or id == scratchpad or released[id] then
 			return
 		end
-		local ok, class = pcall(wm.get_window_class, id)
-		if ok and class == "scratchpad" then
-			wm.scratchpad_hide(id)
-			pad = id
+		if not is_scratch(id) then
+			return
+		end
+		-- One scratchpad: a second window of the class stays an ordinary window.
+		if scratchpad_alive() then
+			return
+		end
+		adopt(id)
+		wm.scratchpad_hide(id)
+	end)
+
+	wm.bind(M, "s", toggle_scratchpad)
+	wm.bind(M | S, "grave", function()
+		for _, id in ipairs(wm.get_scratchpad()) do
+			wm.scratchpad_show(id)
 		end
 	end)
+	wm.bind(M | S, "Escape", release_scratchpad)
 end)
 
 -- Glue: Super+G on one floating window, then another: they stick side by side.
