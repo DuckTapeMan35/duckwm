@@ -9,6 +9,8 @@ const focus_mod = @import("focus.zig");
 const groups = @import("groups.zig");
 const workspace_settings = @import("workspace_settings.zig");
 const subscriptions = @import("subscriptions.zig");
+const slide = @import("slide.zig");
+
 const WM = core.WM;
 const Graph = graph_mod.Graph;
 
@@ -36,6 +38,7 @@ pub const Output = struct {
     visible_graph: *Graph = undefined,
     previous_graph: ?*Graph = null,
     workspace_stack: std.ArrayListUnmanaged(*Graph) = .empty,
+    shown: ?slide.Shown = null,
     /// The node focused when this output last lost focus.
     last_focused: ?u32 = null,
 };

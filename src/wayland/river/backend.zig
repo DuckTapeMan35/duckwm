@@ -250,6 +250,12 @@ pub const Backend = struct {
         _ = h;
     }
 
+    pub fn slide_in(self: *Backend, id: u32, from: types.Side) void {
+        _ = self;
+        _ = id;
+        _ = from;
+    }
+
     pub fn apply_windows(self: *Backend, states: []const types.WindowState, fullscreen: ?types.WindowHandle) void {
         const s = self.state;
 

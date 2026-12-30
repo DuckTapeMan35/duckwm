@@ -7,6 +7,8 @@ const settings = @import("settings.zig");
 const output = @import("output.zig");
 const groups = @import("groups.zig");
 const subscriptions = @import("subscriptions.zig");
+const slide = @import("slide.zig");
+
 const WM = core.WM;
 const Graph = graph_mod.Graph;
 const Node = graph_mod.Node;
@@ -214,6 +216,7 @@ fn apply_scene(wm: *WM) !void {
     var fullscreen: ?types.WindowHandle = null;
     for (wm.outputs.items) |o| {
         const g = output.visible(wm, o);
+        if (slide.show(wm, o, g)) |from| wm.backend.slide_in(o.id, from);
         try compute_scene(wm, g);
         if (fullscreen == null) {
             if (fullscreen_in(g)) |n| {

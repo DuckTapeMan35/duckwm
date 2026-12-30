@@ -960,3 +960,28 @@ test "scroller2d keeps the windows off screen in the scene, a screen apart" {
     try std.testing.expect(after[0].x >= 0 and after[1].x >= 1920);
     try std.testing.expectEqual(after[0].x - before[0].x, after[1].x - before[1].x);
 }
+
+test "switching workspaces slides the new one in from its side, as set_workspace_slide says" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    const b = h.backend();
+    h.map(1);
+    try std.testing.expectEqual(null, b.slid_from);
+
+    h.key(M, "2");
+    try std.testing.expectEqual(.right, b.slid_from);
+    h.key(M, "1");
+    try std.testing.expectEqual(.left, b.slid_from);
+
+    h.wm.workspace_slide = .vertical;
+    h.key(M, "2");
+    try std.testing.expectEqual(.bottom, b.slid_from);
+    h.key(M, "1");
+    try std.testing.expectEqual(.top, b.slid_from);
+
+    h.wm.workspace_slide = .none;
+    b.slid_from = null;
+    h.key(M, "2");
+    try std.testing.expectEqual(null, b.slid_from);
+}

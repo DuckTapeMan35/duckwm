@@ -6,6 +6,7 @@ const outputs = @import("outputs.zig");
 const sharing = @import("sharing.zig");
 const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
+const slide = @import("slide.zig");
 
 const wl = wayland.client.wl;
 const wayluck = wayland.client.wayluck;
@@ -338,7 +339,8 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
         for (order.items) |st| {
             if (outputs.of(s, st.clip orelse st.frame) == o) on.append(s.allocator, st) catch return;
         }
-        place_scene(s, tx, scene, o, on.items, s.fullscreen);
+        const from = slide.leave(s, tx, o, scene, on.items);
+        place_scene(s, tx, scene, o, on.items, s.fullscreen, from);
     };
 
     // The picker's hidden workspaces, in scenes of their own.
@@ -361,6 +363,7 @@ pub fn place_scene(
     o: *const outputs.Output,
     states: []const types.WindowState,
     fullscreen: ?types.WindowHandle,
+    slid: ?types.Point,
 ) void {
     // Those of them wayluck has there, as it stacks them.
     var now: std.ArrayListUnmanaged(*Window) = .empty;
@@ -386,14 +389,18 @@ pub fn place_scene(
             restack = i >= now.items.len or now.items[i] != w or !std.meta.eql(w.sent.at.?.rect, rect);
             i += 1;
         }
+        const enters = slide.enters(w, scene) and slide.on_screen(o, rect);
         place_window(s, tx, scene, w, rect, st, fullscreen == st.handle, restack);
+        if (slid) |by| if (enters) {
+            w.obj.startFrom(tx, rect.x + by.x, rect.y + by.y, @intCast(rect.width), @intCast(rect.height));
+        };
     }
 }
 
 /// Where st puts its window, relative to o's corner: core's rect is the
 /// whole footprint, borders included; wayluck places the content, and
 /// draws the border around it.
-fn rect_in(o: *const outputs.Output, st: types.WindowState) types.Rect {
+pub fn rect_in(o: *const outputs.Output, st: types.WindowState) types.Rect {
     const bw = st.border_width;
     return .{
         .x = st.frame.x - o.rect.x + @as(i32, @intCast(bw)),

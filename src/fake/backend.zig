@@ -36,6 +36,7 @@ pub const Backend = struct {
     outlines: std.ArrayListUnmanaged(types.Outline) = .empty,
     focused: ?types.WindowHandle = null,
     spring: ?types.Spring = null,
+    slid_from: ?types.Side = null,
     error_shown: bool = false,
 
     /// How many workspaces core published, and which is current.
@@ -256,6 +257,11 @@ pub const Backend = struct {
 
     pub fn release_window(self: *Backend, h: types.WindowHandle) void {
         _ = self.windows.remove(h);
+    }
+
+    pub fn slide_in(self: *Backend, id: u32, from: types.Side) void {
+        _ = id;
+        self.slid_from = from;
     }
 
     pub fn apply_windows(self: *Backend, states: []const types.WindowState, fullscreen: ?types.WindowHandle) void {

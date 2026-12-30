@@ -131,7 +131,7 @@ pub fn place(s: *State, tx: *wayluck.WmTransactionV1) void {
         const scene = x.scene orelse continue;
         const o = outputs.find(s, x.output) orelse continue;
         scene.size(tx, @intCast(o.rect.width), @intCast(o.rect.height));
-        windows.place_scene(s, tx, scene, o, x.windows, null);
+        windows.place_scene(s, tx, scene, o, x.windows, null, null);
     }
     for (s.shares.items) |sh| {
         const x = for (s.offers.items) |x| {
