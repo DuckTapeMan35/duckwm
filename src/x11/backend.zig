@@ -87,6 +87,7 @@ pub const Backend = struct {
     self_inflicted_next: usize = 0,
     /// XRandR's first event code, or -1 without it.
     rr_event_base: c_int = -1,
+    pub const keeps_off_screen = false;
 
     pub const Strut = docks_mod.Strut;
 

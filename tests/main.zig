@@ -934,3 +934,20 @@ test "monitors: a window asking to be fullscreen is so on its own monitor, which
     const f = b.frame_of(1).?;
     try std.testing.expectEqual(types.Rect{ .x = 0, .y = 0, .width = b.screen.width, .height = b.screen.height }, f);
 }
+
+test "scroller2d keeps the windows off screen in the scene, a screen apart" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    for (0..4) |_| h.key(M | types.mod.shift, "n");
+    h.map(1);
+    h.map(2);
+    const b = h.backend();
+    const before = [_]types.Rect{ b.frame_of(1).?, b.frame_of(2).? };
+    try std.testing.expect(before[0].x < 0 and before[1].x >= 0);
+
+    h.key(M, "h");
+    const after = [_]types.Rect{ b.frame_of(1).?, b.frame_of(2).? };
+    try std.testing.expect(after[0].x >= 0 and after[1].x >= 1920);
+    try std.testing.expectEqual(after[0].x - before[0].x, after[1].x - before[1].x);
+}

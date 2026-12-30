@@ -11,6 +11,8 @@ const WM = core.WM;
 const Graph = graph_mod.Graph;
 const Node = graph_mod.Node;
 
+const keeps_off_screen = @import("backend.zig").Backend.keeps_off_screen;
+
 /// How a workspace is drawn: its canvas scaled by z around the work area's
 /// corner, after the pan.
 const View = struct { z: f64, pan_x: i32, pan_y: i32 };
@@ -281,7 +283,7 @@ fn compute_nodes(
                 const r = if (node.floating) floating_rect(node) else tiled_rect(g, node, work, origin, view);
                 // Laid out in its graph: cut to its area, and skipped if wholly outside it.
                 const clipped = !node.floating and !is_fullscreen;
-                if (clipped and !overlaps(r, out)) continue;
+                if (clipped and !keeps_off_screen and !overlaps(r, out)) continue;
                 try wm.scene.append(wm.allocator, .{
                     .handle = win,
                     .frame = r,
@@ -317,10 +319,12 @@ fn compute_nodes(
             .group => |sub| {
                 if (node.hidden) continue;
                 const r = if (node.floating) floating_rect(node) else tiled_rect(g, node, work, origin, view);
-                const inner_clip = intersect(r, out) orelse continue;
+                const seen = intersect(r, out);
+                if (seen == null and !keeps_off_screen) continue;
+                const inner_clip = seen orelse out;
                 var ol = groups.outline_of(wm, sub);
                 if (wm.focused == node) ol.color = node.border_color_focused orelse wm.default_border_color_focused;
-                if (ol.width > 0 and ol.color != 0) try wm.outlines.append(wm.allocator, .{
+                if (seen != null and ol.width > 0 and ol.color != 0) try wm.outlines.append(wm.allocator, .{
                     .key = @intFromPtr(sub),
                     .rect = r,
                     .clip = inner_clip,
@@ -475,7 +479,7 @@ fn scaled(v: i32, z: f64) i32 {
     return @intFromFloat(@round(@as(f64, @floatFromInt(v)) * z));
 }
 
-fn overlaps(a: types.Rect, b: types.Rect) bool {
+pub fn overlaps(a: types.Rect, b: types.Rect) bool {
     return a.x < b.x + @as(i32, @intCast(b.width)) and b.x < a.x + @as(i32, @intCast(a.width)) and
         a.y < b.y + @as(i32, @intCast(b.height)) and b.y < a.y + @as(i32, @intCast(a.height));
 }

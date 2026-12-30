@@ -63,6 +63,8 @@ comptime {
         "offer_workspaces",
         "layer_namespace",
         "set_layer_look",
+        "apply_windows",
+        "keeps_off_screen",
     };
     for (required) |name| {
         if (!@hasDecl(Backend, name))

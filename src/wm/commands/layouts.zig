@@ -2,6 +2,7 @@ const std = @import("std");
 const core = @import("../core.zig");
 const command = @import("../command.zig");
 const paths = @import("../paths.zig");
+const scene = @import("../scene.zig");
 const graph_mod = @import("graph");
 const util = @import("util.zig");
 const protocol = @import("protocol");
@@ -526,6 +527,7 @@ pub fn set_layout(wm: *WM, args: Args(.set_layout), arena: Allocator) !Value {
 pub fn get_scene(wm: *WM, _: void, arena: Allocator) !Value {
     var windows: std.ArrayListUnmanaged(Value) = try .initCapacity(arena, wm.scene.items.len);
     for (wm.scene.items) |w| {
+        if (w.clip) |c| if (!scene.overlaps(w.frame, c)) continue;
         const id = wm.window_to_node_id.get(w.handle) orelse continue;
         const n = wm.get_node_by_id(id) orelse continue;
         windows.appendAssumeCapacity(.{ .map = try arena.dupe(Value.Field, &.{

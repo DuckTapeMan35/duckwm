@@ -23,6 +23,7 @@ const frame_interval_ms: i64 = 16;
 pub const Backend = struct {
     allocator: std.mem.Allocator,
     state: *State,
+    pub const keeps_off_screen = false;
 
     // ---- lifecycle ----
     pub fn init(allocator: std.mem.Allocator) !Backend {

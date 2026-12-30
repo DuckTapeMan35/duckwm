@@ -55,6 +55,8 @@ pub const Backend = struct {
     /// The first monitor is unplugged.
     first_gone: bool = false,
 
+    pub const keeps_off_screen = true;
+
     // ---- what tests use ----
     /// Queue an event for core's next next_event.
     pub fn push(self: *Backend, ev: types.Event) void {

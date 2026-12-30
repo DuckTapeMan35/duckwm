@@ -24,6 +24,7 @@ const manager_version = 1;
 pub const Backend = struct {
     allocator: std.mem.Allocator,
     state: *State,
+    pub const keeps_off_screen = true;
 
     // ---- lifecycle ----
     /// Connect, bind the manager, and wait for what wayluck has (outputs,

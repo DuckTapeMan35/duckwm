@@ -336,7 +336,7 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
     for (s.outputs.items) |o| if (o.scene) |scene| {
         on.clearRetainingCapacity();
         for (order.items) |st| {
-            if (outputs.of(s, st.frame) == o) on.append(s.allocator, st) catch return;
+            if (outputs.of(s, st.clip orelse st.frame) == o) on.append(s.allocator, st) catch return;
         }
         place_scene(s, tx, scene, o, on.items, s.fullscreen);
     };
