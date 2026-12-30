@@ -26,6 +26,7 @@ pub const Window = struct {
     /// Its client asked to be fullscreen before core knew it: core reads
     /// it in window_hints when it maps it.
     wants_fullscreen: bool = false,
+    fullscreen_on: ?u32 = null,
     /// The window it belongs to (a dialog's main window): it floats.
     parent: ?types.WindowHandle = null,
     /// What its client says it is.
@@ -114,8 +115,8 @@ fn listener(obj: *wayluck.WmWindowV1, event: wayluck.WmWindowV1.Event, w: *Windo
         .focus_request => if (w.announced) pointer.clicked(s, w.handle),
         .pointer_enter => if (w.announced) pointer.entered(s, w.handle),
         .pointer_leave => pointer.left(s, w.handle),
-        .fullscreen_request => fullscreen_request(s, w, .add),
-        .unfullscreen_request => fullscreen_request(s, w, .remove),
+        .fullscreen_request => |e| fullscreen_request(s, w, .add, outputs.id_of(s, e.output)),
+        .unfullscreen_request => fullscreen_request(s, w, .remove, null),
         .parent => |e| w.parent = if (e.parent) |p| window_of(p).handle else null,
         .kind => |e| w.kind = e.kind,
         .hints => |e| w.hints = e.hints,
@@ -206,12 +207,19 @@ pub fn traits_of(w: *const Window) types.WindowTraits {
 
 /// A client asked to be fullscreen (add) or to stop (remove): core decides,
 /// as for an X client's _NET_WM_STATE request.
-fn fullscreen_request(s: *State, w: *Window, action: types.StateAction) void {
+fn fullscreen_request(s: *State, w: *Window, action: types.StateAction, output: ?u32) void {
     if (!w.announced) {
         w.wants_fullscreen = action == .add;
+        w.fullscreen_on = output;
         return;
     }
-    s.push(.{ .state_request = .{ .window = w.handle, .action = action, .fullscreen = true, .attention = false } });
+    s.push(.{ .state_request = .{
+        .window = w.handle,
+        .action = action,
+        .fullscreen = true,
+        .attention = false,
+        .output = output,
+    } });
 }
 
 // ---- placing ----
@@ -508,7 +516,7 @@ fn set_border(tx: *wayluck.WmTransactionV1, w: *Window, b: Border) void {
     w.obj.border(tx, b.width, c.top | opaque_, c.right | opaque_, c.bottom | opaque_, c.left | opaque_, b.radius);
 }
 
-fn find(states: []const types.WindowState, h: types.WindowHandle) ?types.WindowState {
+pub fn find(states: []const types.WindowState, h: types.WindowHandle) ?types.WindowState {
     for (states) |st| if (st.handle == h) return st;
     return null;
 }

@@ -89,6 +89,11 @@ pub fn find(s: *State, id: u32) ?*Output {
     return null;
 }
 
+pub fn id_of(s: *State, obj: ?*wayluck.WmOutputV1) ?u32 {
+    for (s.outputs.items) |o| if (o.obj == obj) return o.id;
+    return null;
+}
+
 pub fn of(s: *State, r: types.Rect) ?*Output {
     const cx = r.x + @as(i32, @intCast(r.width / 2));
     const cy = r.y + @as(i32, @intCast(r.height / 2));

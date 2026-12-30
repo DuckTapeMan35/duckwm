@@ -887,3 +887,50 @@ test "monitors: asked for a workspace on another monitor, that monitor is focuse
     try std.testing.expectEqual(@as(u32, 2), h.wm.output.id);
     try std.testing.expectEqual(@as(u32, 1), b.published.current);
 }
+
+test "monitors: a window that starts fullscreen on a monitor maps there" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const b = h.backend();
+    b.plug(2, 800, 600);
+    h.step();
+    h.map(1);
+    const first = b.frame_of(1).?;
+    b.map(2, .{ .hints = .{ .fullscreen = true, .output = 2 } });
+    h.step();
+    const W: i32 = @intCast(b.screen.width);
+    try std.testing.expectEqual(types.Rect{ .x = W, .y = 0, .width = 800, .height = 600 }, b.frame_of(2).?);
+    try std.testing.expectEqual(@as(?types.WindowHandle, 2), h.focused());
+    try std.testing.expectEqual(first, b.frame_of(1).?);
+}
+
+test "monitors: a window asking to be fullscreen on another monitor goes there" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const b = h.backend();
+    b.plug(2, 800, 600);
+    h.step();
+    h.map(1);
+    h.map(2);
+    b.push(.{ .state_request = .{ .window = 2, .action = .add, .fullscreen = true, .attention = false, .output = 2 } });
+    h.step();
+    const W: i32 = @intCast(b.screen.width);
+    try std.testing.expectEqual(types.Rect{ .x = W, .y = 0, .width = 800, .height = 600 }, b.frame_of(2).?);
+    try std.testing.expectEqual(@as(?types.WindowHandle, 2), h.focused());
+}
+
+test "monitors: a window asking to be fullscreen is so on its own monitor, whichever is focused" {
+    var h = try Harness.init(std.testing.allocator,
+        \\wm.bind(wm.MOD_SUPER, "l", function() wm.focus_output("right") end)
+    );
+    defer h.deinit();
+    const b = h.backend();
+    b.plug(2, 800, 600);
+    h.step();
+    h.map(1);
+    h.key(types.mod.super, "l");
+    b.push(.{ .state_request = .{ .window = 1, .action = .add, .fullscreen = true, .attention = false } });
+    h.step();
+    const f = b.frame_of(1).?;
+    try std.testing.expectEqual(types.Rect{ .x = 0, .y = 0, .width = b.screen.width, .height = b.screen.height }, f);
+}

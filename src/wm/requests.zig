@@ -47,6 +47,13 @@ pub fn window_workspace(wm: *WM, r: types.WorkspaceRequest) void {
     wm.send_to_workspace(n.id, node.content.workspace) catch {};
 }
 
+fn to_output(wm: *WM, id: u32, node: *Node, asked: ?u32) !void {
+    const here = output.of(wm, node.owner_graph orelse return) orelse return;
+    const to = if (asked) |a| output.find(wm, a) orelse here else here;
+    if (to != here) try wm.send_to_workspace(id, output.visible(wm, to));
+    output.focus(wm, to);
+}
+
 pub fn state_request(wm: *WM, r: types.StateRequest) !void {
     const n = node_for(wm, r.window) orelse return;
     const node = n.node;
@@ -59,6 +66,7 @@ pub fn state_request(wm: *WM, r: types.StateRequest) !void {
             .toggle => !current,
         };
         if (want != current) {
+            if (want) try to_output(wm, n.id, node, r.output);
             wm.journal.set(wm, "focused", node);
             try wm.toggle_fullscreen();
         }

@@ -5,6 +5,7 @@ const core = @import("core.zig");
 const swallow_mod = @import("swallow.zig");
 const groups = @import("groups.zig");
 const scene = @import("scene.zig");
+const output = @import("output.zig");
 
 const Graph = graph_mod.Graph;
 const WM = core.WM;
@@ -94,6 +95,14 @@ pub fn window_mapped(wm: *WM, req: types.MapRequest) !void {
         _ = wm.window_to_node_id.remove(h);
     }
 
+    const hints = wm.backend.window_hints(h);
+    if (hints.fullscreen) if (hints.output) |id| if (output.find(wm, id)) |o| {
+        if (o != wm.output) {
+            output.focus(wm, o);
+            wm.clear_focus();
+        }
+    };
+
     const is_transient = req.traits.kind == .floating;
 
     // Into the focused window's group, if it's in one here.
@@ -105,7 +114,7 @@ pub fn window_mapped(wm: *WM, req: types.MapRequest) !void {
     if (is_transient) node.floating = true;
     node.hidden = true;
     const was_floating = node.floating;
-    apply_initial_hints(node, wm.backend.window_hints(h));
+    apply_initial_hints(node, hints);
     if (node.floating and !was_floating) wm.center_node(node);
 
     wm.frame(h, node) catch |err| {

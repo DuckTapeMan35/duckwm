@@ -706,8 +706,10 @@
 
     <event name="fullscreen_request">
       <description summary="its client asked to be fullscreen">
-        Nothing changes unless the window manager makes it so.
+        Nothing changes unless the window manager makes it so. output is the
+        one its client asked for. Null: any.
       </description>
+      <arg name="output" type="object" interface="wayluck_wm_output_v1" allow-null="true"/>
     </event>
 
     <event name="unfullscreen_request">

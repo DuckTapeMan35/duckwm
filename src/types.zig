@@ -138,6 +138,7 @@ pub const StateRequest = struct {
     action: StateAction,
     fullscreen: bool,
     attention: bool,
+    output: ?u32 = null,
 };
 
 pub const PointerButton = struct {
@@ -285,6 +286,7 @@ pub const InitialHints = struct {
     keep_above: bool = false,
     fixed_size: ?Size = null,
     fixed_aspect: bool = false,
+    output: ?u32 = null,
 };
 
 /// Modifier bitmask. Bit values match the X11 core protocol so the X backend

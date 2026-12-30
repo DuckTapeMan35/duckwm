@@ -1,6 +1,9 @@
 const std = @import("std");
 const types = @import("types");
 const wayland = @import("wayland");
+const outputs = @import("outputs.zig");
+const windows = @import("windows.zig");
+
 const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
 const keys = @import("keys.zig");
@@ -74,11 +77,17 @@ pub fn moved(s: *State, p: types.Point) void {
         const r = o.rect;
         const inside = p.x >= r.x and p.y >= r.y and
             p.x < r.x + @as(i32, @intCast(r.width)) and p.y < r.y + @as(i32, @intCast(r.height));
-        if (inside and o.id != s.pointer_output) {
+        // Over a window reaching here from another output, it's still on that one.
+        if (inside and o.id != s.pointer_output and !reached(s, o)) {
             s.pointer_output = o.id;
             s.push(.{ .pointer_output = o.id });
         }
     }
+}
+
+fn reached(s: *State, o: *outputs.Output) bool {
+    const st = windows.find(s.scene.items, s.hovered orelse return false) orelse return false;
+    return outputs.of(s, st.frame) != o;
 }
 
 /// The pointer went over h (for focus-follows-mouse), or off it.
