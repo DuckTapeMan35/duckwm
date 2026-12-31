@@ -277,6 +277,7 @@ fn compute_nodes(
 ) anyerror!void {
     const bw: u32 = @intCast(@max(0, wm.border_width));
     const out = clip;
+    const screen = (output.of(wm, g.workspace()) orelse wm.output).rect;
 
     for (g.nodes.items) |node| {
         switch (node.content) {
@@ -286,7 +287,7 @@ fn compute_nodes(
                 const r = if (node.floating) floating_rect(node) else tiled_rect(g, node, work, origin, view);
                 // Laid out in its graph: cut to its area, and skipped if wholly outside it.
                 const clipped = !node.floating and !is_fullscreen;
-                if (clipped and !keeps_off_screen and !overlaps(r, out)) continue;
+                if (clipped and !in_scene(r, out, screen)) continue;
                 try wm.scene.append(wm.allocator, .{
                     .handle = win,
                     .frame = r,
@@ -322,12 +323,12 @@ fn compute_nodes(
             .group => |sub| {
                 if (node.hidden) continue;
                 const r = if (node.floating) floating_rect(node) else tiled_rect(g, node, work, origin, view);
-                const seen = intersect(r, out);
-                if (seen == null and !keeps_off_screen) continue;
-                const inner_clip = seen orelse out;
+                if (!in_scene(r, out, screen)) continue;
+                const nowhere: types.Rect = .{ .x = screen.x, .y = screen.y, .width = 0, .height = 0 };
+                const inner_clip = intersect(r, out) orelse nowhere;
                 var ol = groups.outline_of(wm, sub);
                 if (wm.focused == node) ol.color = node.border_color_focused orelse wm.default_border_color_focused;
-                if (seen != null and ol.width > 0 and ol.color != 0) try wm.outlines.append(wm.allocator, .{
+                if (ol.width > 0 and ol.color != 0) try wm.outlines.append(wm.allocator, .{
                     .key = @intFromPtr(sub),
                     .rect = r,
                     .clip = inner_clip,
@@ -369,6 +370,10 @@ fn compute_nodes(
             => {},
         }
     }
+}
+
+fn in_scene(r: types.Rect, clip: types.Rect, screen: types.Rect) bool {
+    return overlaps(r, clip) or (keeps_off_screen and !overlaps(r, screen));
 }
 
 fn intersect(a: types.Rect, b: types.Rect) ?types.Rect {
@@ -483,8 +488,7 @@ fn scaled(v: i32, z: f64) i32 {
 }
 
 pub fn overlaps(a: types.Rect, b: types.Rect) bool {
-    return a.x < b.x + @as(i32, @intCast(b.width)) and b.x < a.x + @as(i32, @intCast(a.width)) and
-        a.y < b.y + @as(i32, @intCast(b.height)) and b.y < a.y + @as(i32, @intCast(a.height));
+    return intersect(a, b) != null;
 }
 
 // ---- screen sharing ----

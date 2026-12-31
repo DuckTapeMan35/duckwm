@@ -12,6 +12,7 @@ const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
 const seat = @import("seat.zig");
 const effects = @import("effects.zig");
+const outlines = @import("outlines.zig");
 
 const xdg = wayland.client.xdg;
 const wl = wayland.client.wl;
@@ -72,7 +73,7 @@ pub const Backend = struct {
         s.windows.deinit(s.allocator);
         s.fresh.deinit(s.allocator);
         s.scene.deinit(s.allocator);
-        s.outlines.deinit(s.allocator);
+        outlines.deinit(s);
         s.fonts.deinit(s.allocator);
         paint.deinit();
         sharing.deinit(s);
@@ -241,7 +242,7 @@ pub const Backend = struct {
     }
 
     pub fn apply_outlines(self: *Backend, list: []const types.Outline) void {
-        windows.outlines(self.state, list);
+        outlines.set(self.state, list);
     }
 
     pub fn hide_window(self: *Backend, h: types.WindowHandle) void {

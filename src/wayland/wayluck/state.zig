@@ -5,6 +5,7 @@ const paint = @import("paint");
 const windows = @import("windows.zig");
 const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
+const outlines = @import("outlines.zig");
 
 const wl = wayland.client.wl;
 const wayluck = wayland.client.wayluck;
@@ -55,6 +56,7 @@ pub const State = struct {
     /// The windows to show, as core last gave them.
     scene: std.ArrayListUnmanaged(types.WindowState) = .empty,
     outlines: std.ArrayListUnmanaged(types.Outline) = .empty,
+    drawn_outlines: std.AutoHashMapUnmanaged(u64, *outlines.Outline) = .empty,
     fullscreen: ?types.WindowHandle = null,
     dirty: bool = false,
     in_flight: bool = false,

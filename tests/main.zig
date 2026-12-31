@@ -1002,3 +1002,37 @@ test "a fullscreen window sent to a workspace is tiled there with the others" {
     try std.testing.expectEqual(null, b.fullscreen);
     try std.testing.expect(!overlaps(b.frame_of(1).?, b.frame_of(2).?));
 }
+
+test "a window outside its group isn't shown" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config ++
+        \\
+        \\wm.bind(M, "F9", function()
+        \\    L.register(wm.get_group(wm.get_focused()), LAYOUTS[4])
+        \\end)
+    );
+    defer h.deinit();
+    const M = types.mod.super;
+    h.map(1);
+    h.map(2);
+    h.key(M | types.mod.ctrl, "g");
+    h.key(M, "F9");
+    h.map(3);
+    h.map(4);
+    try std.testing.expectEqual(null, h.backend().frame_of(4));
+}
+
+test "a group off screen keeps its outline, a screen away" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    const b = h.backend();
+    for (0..4) |_| h.key(M | types.mod.shift, "n");
+    h.map(1);
+    h.map(2);
+    h.key(M | types.mod.ctrl, "g");
+    try std.testing.expectEqual(1, b.outlines.items.len);
+    const before = b.outlines.items[0].rect;
+    h.key(M, "h");
+    try std.testing.expectEqual(1, b.outlines.items.len);
+    try std.testing.expect(b.outlines.items[0].rect.x >= before.x + 1900);
+}

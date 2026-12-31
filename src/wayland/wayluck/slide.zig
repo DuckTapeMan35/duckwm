@@ -3,6 +3,7 @@ const wayland = @import("wayland");
 const windows = @import("windows.zig");
 const outputs = @import("outputs.zig");
 const sharing = @import("sharing.zig");
+const outlines = @import("outlines.zig");
 
 const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
@@ -23,11 +24,20 @@ pub fn leave(
     var old = span(screen(o), side);
     var it = s.windows.valueIterator();
     while (it.next()) |w| if (leaving(s, o, scene, w.*)) |r| widen(&old, span(r, side));
+    var drawn = s.drawn_outlines.valueIterator();
+    while (drawn.next()) |x| if (outline_leaving(s, o, scene, x.*)) |r| widen(&old, span(r, side));
     var new = span(screen(o), side);
     for (coming) |st| {
         const w = s.windows.get(st.handle) orelse continue;
         const r = windows.rect_in(o, st);
         if (enters(w, scene) and on_screen(o, r)) widen(&new, span(r, side));
+    }
+
+    for (s.outlines.items) |ol| {
+        if (outputs.of(s, ol.clip) != o) continue;
+        const x = outlines.drawn(s, ol.key) orelse continue;
+        const r = outlines.rect_in(o, ol);
+        if (outlines.enters(x, scene) and on_screen(o, r)) widen(&new, span(r, side));
     }
 
     const by: types.Point = switch (side) {
@@ -40,6 +50,11 @@ pub fn leave(
     while (it.next()) |w| if (leaving(s, o, scene, w.*)) |r| {
         w.*.obj.leaveTo(tx, r.x - by.x, r.y - by.y, @intCast(r.width), @intCast(r.height));
         w.*.sent.at = null;
+    };
+    drawn = s.drawn_outlines.valueIterator();
+    while (drawn.next()) |x| if (outline_leaving(s, o, scene, x.*)) |r| {
+        x.*.obj.leaveTo(tx, r.x - by.x, r.y - by.y, @intCast(r.width), @intCast(r.height));
+        x.*.sent.at = null;
     };
     return by;
 }
@@ -59,6 +74,17 @@ fn leaving(s: *State, o: *const outputs.Output, scene: *wayluck.WmSceneV1, w: *c
     const at = w.sent.at orelse return null;
     if (at.scene != scene or !on_screen(o, at.rect)) return null;
     if (windows.find(s.scene.items, w.handle) != null or sharing.holds(s, w.handle)) return null;
+    return at.rect;
+}
+
+fn outline_leaving(
+    s: *State,
+    o: *const outputs.Output,
+    scene: *wayluck.WmSceneV1,
+    x: *const outlines.Outline,
+) ?types.Rect {
+    const at = x.sent.at orelse return null;
+    if (at.scene != scene or !on_screen(o, at.rect) or outlines.wanted(s, x.key)) return null;
     return at.rect;
 }
 

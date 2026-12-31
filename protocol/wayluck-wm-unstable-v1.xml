@@ -9,7 +9,8 @@
 
     Each object stands for one thing in wayluck. wayluck announces outputs,
     windows, layer surfaces, the seat and the effects. The window manager
-    makes scenes, workspaces, virtual outputs, bindings and transactions.
+    makes scenes, outlines, workspaces, virtual outputs, bindings and
+    transactions.
 
     Arguments given when an object is made or announced are fixed for its
     life. All other state is set by transactions.
@@ -104,6 +105,13 @@
         Empty and shown nowhere.
       </description>
       <arg name="id" type="new_id" interface="wayluck_wm_scene_v1"/>
+    </request>
+
+    <request name="outline">
+      <description summary="make an outline">
+        In no scene until placed.
+      </description>
+      <arg name="id" type="new_id" interface="wayluck_wm_outline_v1"/>
     </request>
 
     <request name="workspace">
@@ -473,6 +481,86 @@
       <arg name="line_width" type="uint"/>
       <arg name="color" type="uint"/>
       <arg name="radius" type="uint"/>
+    </request>
+  </interface>
+
+  <interface name="wayluck_wm_outline_v1" version="1">
+    <description summary="a line around a part of a scene">
+      Drawn along the inside of a rectangle, below the scene's windows. It
+      animates as the effects say, as windows do.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="take it away"/>
+    </request>
+
+    <request name="place">
+      <description summary="put it in a scene">
+        Relative to the scene, above the outlines placed before it. It
+        fails the transaction if a size isn't positive.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="scene" type="object" interface="wayluck_wm_scene_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="hide">
+      <description summary="take it out of its scene"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="instant">
+      <description summary="if this transaction places it, it isn't animated"/>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+    </request>
+
+    <request name="start_from">
+      <description summary="where it starts, placed in this transaction">
+        As a window's.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="leave_to">
+      <description summary="hide it, drawn moving away">
+        As a window's.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+    </request>
+
+    <request name="line">
+      <description summary="how it looks">
+        Width in pixels, 0 (as at first) for none; colour as 0xAARRGGBB.
+        Corners are rounded as a border's: radius pixels inside, radius
+        plus width outside; 0 is square.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="width" type="uint"/>
+      <arg name="color" type="uint"/>
+      <arg name="radius" type="uint"/>
+    </request>
+
+    <request name="clip">
+      <description summary="the part of it that's drawn">
+        Relative to where the outline is. All of it at first, or if the
+        width or height is 0.
+      </description>
+      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
     </request>
   </interface>
 
@@ -898,7 +986,7 @@
     <request name="commit"/>
 
     <request name="instant">
-      <description summary="no window this transaction places is animated">
+      <description summary="nothing this transaction places is animated">
         Each is drawn where it's placed at once, stopping if it was on its
         way.
       </description>

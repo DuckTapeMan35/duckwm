@@ -7,6 +7,7 @@ const sharing = @import("sharing.zig");
 const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
 const slide = @import("slide.zig");
+const outlines = @import("outlines.zig");
 
 const wl = wayland.client.wl;
 const wayluck = wayland.client.wayluck;
@@ -236,13 +237,6 @@ pub fn apply(s: *State, states: []const types.WindowState, fullscreen: ?types.Wi
     s.dirty = true;
 }
 
-/// The group outlines to draw from now on.
-pub fn outlines(s: *State, list: []const types.Outline) void {
-    s.outlines.clearRetainingCapacity();
-    s.outlines.appendSlice(s.allocator, list) catch {};
-    s.dirty = true;
-}
-
 /// Hide one window.
 pub fn hide(s: *State, h: types.WindowHandle) void {
     for (s.scene.items, 0..) |st, i| if (st.handle == h) {
@@ -311,7 +305,6 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
         o.sent.size = size;
         if (!o.sent.shown) o.obj.show(tx, scene);
         o.sent.shown = true;
-        place_outlines(s, tx, o, scene);
     };
 
     var order: std.ArrayListUnmanaged(types.WindowState) = .empty;
@@ -341,7 +334,10 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
         }
         const from = slide.leave(s, tx, o, scene, on.items);
         place_scene(s, tx, scene, o, on.items, s.fullscreen, from);
+        outlines.place(s, tx, scene, o, from);
     };
+
+    outlines.hide_gone(s, tx);
 
     // The picker's hidden workspaces, in scenes of their own.
     sharing.place(s, tx);
@@ -462,6 +458,7 @@ pub fn forget_scene(s: *State, scene: *wayluck.WmSceneV1) void {
             if (at.scene == scene) wp.*.sent.at = null;
         }
     }
+    outlines.forget_scene(s, scene);
 }
 
 pub fn set_blur(s: *State, passes: u32, offset: f32) void {
@@ -474,42 +471,6 @@ pub fn set_curve(s: *State, a: types.Curve) void {
 
 pub fn set_spring(s: *State, spring: types.Spring) void {
     s.effects_changes.animation = .{ .spring = spring };
-}
-
-fn place_outlines(s: *State, tx: *wayluck.WmTransactionV1, o: *outputs.Output, scene: *wayluck.WmSceneV1) void {
-    // The same as last time: nothing to say.
-    var hash = std.hash.Wyhash.init(0);
-    hash.update(std.mem.asBytes(&o.rect));
-    for (s.outlines.items) |ol| {
-        if (outputs.of(s, ol.rect) != o) continue;
-        hash.update(std.mem.asBytes(&ol.rect));
-        hash.update(std.mem.asBytes(&ol.clip));
-        hash.update(std.mem.asBytes(&ol.width));
-        hash.update(std.mem.asBytes(&ol.color));
-        hash.update(std.mem.asBytes(&ol.corner_radius));
-    }
-    const sum = hash.final();
-    if (o.sent.outlines == sum) return;
-    o.sent.outlines = sum;
-    scene.outlines(tx);
-    for (s.outlines.items) |ol| {
-        if (outputs.of(s, ol.rect) != o) continue;
-        const opaque_ = 0xff000000;
-        scene.outline(
-            tx,
-            ol.rect.x - o.rect.x,
-            ol.rect.y - o.rect.y,
-            @intCast(ol.rect.width),
-            @intCast(ol.rect.height),
-            ol.clip.x - o.rect.x,
-            ol.clip.y - o.rect.y,
-            @intCast(ol.clip.width),
-            @intCast(ol.clip.height),
-            ol.width,
-            ol.color | opaque_,
-            ol.corner_radius,
-        );
-    }
 }
 
 fn serial(s: *State, h: types.WindowHandle) u64 {

@@ -24,7 +24,6 @@ pub const Output = struct {
 pub const Sent = struct {
     size: ?types.Size = null,
     shown: bool = false,
-    outlines: ?u64 = null,
 };
 
 pub fn add(s: *State, obj: *wayluck.WmOutputV1) void {
