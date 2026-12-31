@@ -985,3 +985,20 @@ test "switching workspaces slides the new one in from its side, as set_workspace
     h.key(M, "2");
     try std.testing.expectEqual(null, b.slid_from);
 }
+
+test "a fullscreen window sent to a workspace is tiled there with the others" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    const b = h.backend();
+    h.map(1);
+    h.key(M, "2");
+    h.map(2);
+    h.key(M, "1");
+    h.key(M, "F11");
+    try std.testing.expectEqual(1, b.fullscreen);
+
+    h.key(M | types.mod.shift, "2");
+    try std.testing.expectEqual(null, b.fullscreen);
+    try std.testing.expect(!overlaps(b.frame_of(1).?, b.frame_of(2).?));
+}

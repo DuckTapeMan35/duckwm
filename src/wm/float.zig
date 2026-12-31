@@ -3,8 +3,10 @@ const types = @import("types");
 const graph_mod = @import("graph");
 const ziglua = @import("ziglua");
 const groups = @import("groups.zig");
+
 const WM = @import("core.zig").WM;
 const Node = graph_mod.Node;
+const Graph = graph_mod.Graph;
 
 pub fn center_node(wm: *WM, node: *Node) void {
     if (node.width < 10) node.width = 800;
@@ -76,13 +78,8 @@ pub fn toggle_fullscreen(wm: *WM) !void {
     const g = n.owner_graph orelse wm.current_graph;
     const id = wm.get_id_for_node(n) orelse return;
     if (g.fullscreen_node == n) {
-        n.x = g.fullscreen_saved_x;
-        n.y = g.fullscreen_saved_y;
-        n.width = g.fullscreen_saved_w;
-        n.height = g.fullscreen_saved_h;
         try g.replace_constraints(n, &.{});
-        wm.journal.set(n, "floating", false);
-        wm.journal.set(g, "fullscreen_node", null);
+        end_fullscreen(wm, g, n);
         // Back into the tiling like a new window.
         wm.call_arranger(g, .map, id, null);
     } else {
@@ -99,12 +96,22 @@ pub fn toggle_fullscreen(wm: *WM) !void {
         n.y = wm.output.rect.y;
         n.width = wm.screen_width;
         n.height = wm.screen_height;
+        if (n.content == .window) wm.backend.publish_window_fullscreen(n.content.window, true);
     }
-    if (n.content == .window) wm.backend.publish_window_fullscreen(n.content.window, g.fullscreen_node == n);
     try wm.resolve(wm.current_graph);
     try wm.rebuild_focus_edges();
     try wm.flush(wm.current_graph);
     wm.set_focus(n);
+}
+
+pub fn end_fullscreen(wm: *WM, g: *Graph, n: *Node) void {
+    n.x = g.fullscreen_saved_x;
+    n.y = g.fullscreen_saved_y;
+    n.width = g.fullscreen_saved_w;
+    n.height = g.fullscreen_saved_h;
+    wm.journal.set(n, "floating", false);
+    wm.journal.set(g, "fullscreen_node", null);
+    if (n.content == .window) wm.backend.publish_window_fullscreen(n.content.window, false);
 }
 
 pub fn move_floating(wm: *WM, delta_x: i32, delta_y: i32) !void {

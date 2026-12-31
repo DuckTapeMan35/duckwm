@@ -7,6 +7,7 @@ const registry = @import("registry.zig");
 const output = @import("output.zig");
 const groups = @import("groups.zig");
 const scene = @import("scene.zig");
+const float = @import("float.zig");
 const workspace_settings = @import("workspace_settings.zig");
 
 pub const WorkspaceSwitchMode = @import("protocol").WorkspaceSwitchMode;
@@ -157,10 +158,7 @@ pub fn send_to_workspace(wm: *WM, node_id: u32, target_graph: *graph.Graph) !voi
     try src_graph.replace_constraints(node, &.{});
     try target_graph.attach_node(node);
 
-    if (wm.focused == node) {
-        if (src_graph.fullscreen_node == node) src_graph.set(src_graph, "fullscreen_node", null);
-        wm.clear_focus();
-    }
+    if (wm.focused == node) wm.clear_focus();
 
     // Call source arranger in source graph context
     const saved_graph = wm.current_graph;
@@ -168,6 +166,7 @@ pub fn send_to_workspace(wm: *WM, node_id: u32, target_graph: *graph.Graph) !voi
     if (!node.floating) {
         wm.call_arranger(src_graph, .unmap, node_id, null);
     }
+    if (src_graph.fullscreen_node == node) float.end_fullscreen(wm, src_graph, node);
     wm.resolve(src_graph) catch {};
     wm.rebuild_focus_edges() catch {};
     wm.flush(src_graph) catch {};
