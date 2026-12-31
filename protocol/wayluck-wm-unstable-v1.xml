@@ -454,34 +454,6 @@
       <arg name="height" type="int"/>
     </request>
 
-    <request name="outlines">
-      <description summary="clear a scene's outlines">
-        It then has those the outline requests after this one, in
-        this transaction, add.
-      </description>
-      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
-    </request>
-
-    <request name="outline">
-      <description summary="an outline drawn on a scene, below its windows">
-        line_width pixels wide along the inside of a rectangle, in colour
-        0xAARRGGBB. Its corners are rounded as a border's: radius pixels
-        inside, radius plus line_width outside; 0 is square. Only what's
-        inside the clip rectangle is drawn.
-      </description>
-      <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
-      <arg name="x" type="int"/>
-      <arg name="y" type="int"/>
-      <arg name="width" type="int"/>
-      <arg name="height" type="int"/>
-      <arg name="clip_x" type="int"/>
-      <arg name="clip_y" type="int"/>
-      <arg name="clip_width" type="int"/>
-      <arg name="clip_height" type="int"/>
-      <arg name="line_width" type="uint"/>
-      <arg name="color" type="uint"/>
-      <arg name="radius" type="uint"/>
-    </request>
   </interface>
 
   <interface name="wayluck_wm_outline_v1" version="1">
