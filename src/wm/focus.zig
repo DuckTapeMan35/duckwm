@@ -179,21 +179,6 @@ pub fn set_focus(wm: *WM, node: *Node) void {
     }
 }
 
-pub fn top_left_window(wm: *WM) ?*Node {
-    var list: std.ArrayListUnmanaged(*Node) = .empty;
-    defer list.deinit(wm.allocator);
-    groups.units(wm.allocator, wm.current_graph, null, &list) catch return null;
-    var best: ?*Node = null;
-    for (list.items) |node| {
-        const b = best orelse {
-            best = node;
-            continue;
-        };
-        if (node.y < b.y or (node.y == b.y and node.x < b.x)) best = node;
-    }
-    return best;
-}
-
 pub fn clear_focus(wm: *WM) void {
     wm.journal.set(wm, "focused", null);
     wm.focus_dirty = true;

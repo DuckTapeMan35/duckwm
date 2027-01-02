@@ -5,7 +5,6 @@ const protocol = @import("protocol");
 const core = @import("core.zig");
 const registry = @import("registry.zig");
 const navigation = @import("navigation.zig");
-const focus_mod = @import("focus.zig");
 const groups = @import("groups.zig");
 const workspace_settings = @import("workspace_settings.zig");
 const subscriptions = @import("subscriptions.zig");
@@ -39,8 +38,6 @@ pub const Output = struct {
     previous_graph: ?*Graph = null,
     workspace_stack: std.ArrayListUnmanaged(*Graph) = .empty,
     shown: ?switching.Shown = null,
-    /// The node focused when this output last lost focus.
-    last_focused: ?u32 = null,
 };
 
 // ---- lifecycle ----
@@ -271,9 +268,7 @@ pub fn focus(wm: *WM, o: *Output) void {
 /// After switching outputs: focus what was focused there last, or its top-left
 /// window, and put the pointer on it.
 pub fn focus_something(wm: *WM) void {
-    const last = if (wm.output.last_focused) |id| wm.get_node_by_id(id) else null;
-    const target = if (last) |n| (if (n.owner_graph != null and n.owner_graph.?.within(wm.current_graph)) n else null) else null;
-    if (target orelse focus_mod.top_left_window(wm)) |n| {
+    if (groups.last_unit_in(wm.current_graph)) |n| {
         focus_node(wm, n);
     } else {
         wm.clear_focus();
@@ -354,11 +349,6 @@ pub fn load(wm: *WM, o: *Output) void {
 
 /// Park core's navigation fields back in the focused output.
 fn save(wm: *WM) void {
-    save_nav(wm);
-    wm.output.last_focused = if (wm.focused) |f| wm.get_id_for_node(f) else null;
-}
-
-fn save_nav(wm: *WM) void {
     const o = wm.output;
     o.current_graph = wm.current_graph;
     o.visible_graph = wm.visible_graph;
@@ -371,14 +361,14 @@ fn save_nav(wm: *WM) void {
 pub fn borrow(wm: *WM, o: *Output) ?*Output {
     if (o == wm.output) return null;
     const prev = wm.output;
-    save_nav(wm);
+    save(wm);
     load(wm, o);
     return prev;
 }
 
 pub fn give_back(wm: *WM, prev: ?*Output) void {
     const p = prev orelse return;
-    save_nav(wm);
+    save(wm);
     load(wm, p);
 }
 

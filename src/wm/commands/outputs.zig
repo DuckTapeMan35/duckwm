@@ -76,9 +76,7 @@ fn state_of(wm: *WM, o: *output.Output, is_focused: bool, arena: Allocator) !Val
     }
 
     // Its focused window: the real one on the focused monitor, the last one elsewhere.
-    const f: ?*graph.Node = if (is_focused)
-        wm.focused
-    else if (o.last_focused) |id| wm.get_node_by_id(id) else null;
+    const f: ?*graph.Node = if (is_focused) wm.focused else groups.last_unit_in(g);
     // A focused group shows the window in it that had focus last.
     const shown = if (f) |n| (if (n.content == .group) groups.last_focused_in(n.content.group) else n) else null;
     const win = if (shown) |n| (if (n.owner_graph != null and n.owner_graph.?.within(g)) n else null) else null;

@@ -372,9 +372,6 @@ pub fn output_entered(wm: *WM, id: u32) void {
     const o = output.find(wm, id) orelse return;
     if (o == wm.output) return;
     output.focus(wm, o);
-    const last = if (wm.output.last_focused) |lid| wm.get_node_by_id(lid) else null;
-    if (last) |n| {
-        if (n.owner_graph != null and n.owner_graph.?.within(wm.current_graph)) wm.set_focus(n) else wm.clear_focus();
-    } else wm.clear_focus();
+    if (groups.last_unit_in(wm.current_graph)) |n| wm.set_focus(n) else wm.clear_focus();
     wm.flush(wm.current_graph) catch {};
 }

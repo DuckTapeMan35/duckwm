@@ -2,7 +2,6 @@ const std = @import("std");
 const graph = @import("graph");
 const types = @import("types");
 const core = @import("core.zig");
-const focus = @import("focus.zig");
 const registry = @import("registry.zig");
 const output = @import("output.zig");
 const groups = @import("groups.zig");
@@ -62,11 +61,7 @@ pub fn enter_workspace(wm: *WM, node: *Node) !void {
 
     // focus something
     try wm.rebuild_focus_edges();
-    if (focus.top_left_window(wm)) |n| {
-        wm.set_focus(n);
-    } else {
-        wm.clear_focus();
-    }
+    if (groups.last_unit_in(new)) |n| wm.set_focus(n) else wm.clear_focus();
     sync_workspace_state(wm);
 }
 
@@ -88,9 +83,7 @@ pub fn leave_workspace(wm: *WM) !void {
     if (old.parent_node) |pn| {
         wm.repaint_preview(pn);
     }
-    if (focus.top_left_window(wm)) |n| wm.set_focus(n) else {
-        wm.clear_focus();
-    }
+    if (groups.last_unit_in(back)) |n| wm.set_focus(n);
     sync_workspace_state(wm);
 }
 
@@ -218,7 +211,7 @@ pub fn send_to_workspace(wm: *WM, node_id: u32, target_graph: *graph.Graph) !voi
     const kept = wm.focused == node and wm.is_shown(node);
     if (was_focused and moved_on and here and !kept) {
         const n = if (next) |x| (if (!x.dead and x.owner_graph != null and x.owner_graph.?.within(wm.current_graph)) x else null) else null;
-        if (n orelse focus.top_left_window(wm)) |t| wm.set_focus(t);
+        if (n orelse groups.last_unit_in(wm.current_graph)) |t| wm.set_focus(t);
     }
 }
 

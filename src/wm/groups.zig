@@ -5,7 +5,6 @@ const types = @import("types");
 const core = @import("core.zig");
 const output = @import("output.zig");
 const scene = @import("scene.zig");
-const focus_mod = @import("focus.zig");
 const WM = core.WM;
 const Graph = graph_mod.Graph;
 const Node = graph_mod.Node;
@@ -159,7 +158,7 @@ pub fn dissolve_if_empty(wm: *WM, g: *Graph) void {
         parent.remove_node(node);
         if (was_focused) {
             if (wm.focused == node) wm.clear_focus();
-            if (next orelse focus_mod.top_left_window(wm)) |n| wm.set_focus(n);
+            if (next orelse last_unit_in(wm.current_graph)) |n| wm.set_focus(n);
         }
         cur = parent;
     }
@@ -337,14 +336,24 @@ pub fn area(wm: *WM, g: *const Graph) types.Rect {
 /// The window or preview in g (at any depth) that had focus last, or g's
 /// top-left one if none has had focus yet.
 pub fn last_focused_in(g: *Graph) ?*Node {
-    var best: ?*Node = null;
     var it = Nodes.init(g);
+    return last_focused(&it);
+}
+
+pub fn last_unit_in(g: *Graph) ?*Node {
+    var it = Nodes.all(g);
+    return last_focused(&it);
+}
+
+fn last_focused(it: *Nodes) ?*Node {
+    var best: ?*Node = null;
     while (it.next()) |n| {
-        if (!focusable(n) or n.hidden) continue;
+        if (n.hidden or !(focusable(n) or n.content == .group)) continue;
         const b = best orelse {
             best = n;
             continue;
         };
+        // None focused yet: the top-left one.
         if (n.focus_serial > b.focus_serial or
             (n.focus_serial == b.focus_serial and (n.y < b.y or (n.y == b.y and n.x < b.x))))
             best = n;

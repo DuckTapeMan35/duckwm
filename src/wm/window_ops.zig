@@ -243,10 +243,11 @@ pub fn hide_scratchpad(wm: *WM, node_id: u32) !void {
     const node = wm.node_registry.get(node_id) orelse return;
     if (node.content == .empty) return;
 
+    if (wm.focused == node) wm.clear_focus();
     try wm.send_to_workspace(node_id, wm.scratch_graph);
     wm.journal.set(node, "floating", true);
 
-    if (focus_mod.top_left_window(wm)) |n| wm.set_focus(n);
+    if (wm.focused == null) if (groups.last_unit_in(wm.current_graph)) |n| wm.set_focus(n);
 }
 
 pub fn toggle_scratchpad(wm: *WM, node_id: u32) !void {

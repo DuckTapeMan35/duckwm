@@ -1079,3 +1079,59 @@ test "a preview off screen stays in the scene, as windows do" {
     try std.testing.expect(b.frame_of(1).?.x >= 0);
     try std.testing.expect(b.frame_of(preview).?.x >= 1900);
 }
+
+fn focus_on(h: *Harness, w: types.WindowHandle) !void {
+    try h.wm.activate_window(h.wm.node_registry.get(h.wm.window_to_node_id.get(w).?).?);
+    h.step();
+}
+
+test "a workspace gets focus back where it was, or where it was before that" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    h.map(1);
+    h.map(2);
+    h.map(3);
+    for ([_]types.WindowHandle{ 1, 2, 3, 2 }) |w| try focus_on(&h, w);
+    h.key(M, "2");
+    h.map(4);
+    h.key(M, "1");
+    try std.testing.expectEqual(2, h.focused());
+
+    h.key(M, "2");
+    h.backend().push(.{ .window_gone = 2 });
+    h.step();
+    h.key(M, "1");
+    try std.testing.expectEqual(3, h.focused());
+}
+
+test "a group focused as one gets focus back as one" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    h.map(1);
+    h.map(2);
+    h.key(M | types.mod.ctrl, "g");
+    h.key(M, "h");
+    h.key(M, "l");
+    try std.testing.expect(h.wm.focused.?.content == .group);
+    h.key(M, "2");
+    h.key(M, "1");
+    try std.testing.expect(h.wm.focused.?.content == .group);
+}
+
+test "hiding a scratchpad gives focus back to the window that had it" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    for (1..5) |w| h.map(@intCast(w));
+    const pad = h.wm.window_to_node_id.get(4).?;
+    try h.wm.toggle_scratchpad(pad);
+    try focus_on(&h, 2);
+    try h.wm.toggle_scratchpad(pad);
+    h.step();
+    try std.testing.expectEqual(4, h.focused());
+
+    try h.wm.toggle_scratchpad(pad);
+    h.step();
+    try std.testing.expectEqual(2, h.focused());
+}
