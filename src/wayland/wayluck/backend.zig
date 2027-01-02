@@ -233,8 +233,8 @@ pub const Backend = struct {
         _ = h;
     }
 
-    pub fn slide_in(self: *Backend, id: u32, from: types.Side) void {
-        if (outputs_.find(self.state, id)) |o| o.slide = from;
+    pub fn switching(self: *Backend, id: u32, how: types.Switch) void {
+        if (outputs_.find(self.state, id)) |o| o.switching = how;
     }
 
     pub fn apply_windows(self: *Backend, states: []const types.WindowState, fullscreen: ?types.WindowHandle) void {

@@ -65,7 +65,7 @@ comptime {
         "set_layer_look",
         "apply_windows",
         "keeps_off_screen",
-        "slide_in",
+        "switching",
     };
     for (required) |name| {
         if (!@hasDecl(Backend, name))

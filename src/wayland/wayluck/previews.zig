@@ -155,7 +155,7 @@ fn draw(p: *Preview) void {
 }
 
 /// r, laid out in a from's size, in one of to's.
-fn fit(r: types.Rect, from: types.Size, to: types.Size) types.Rect {
+pub fn fit(r: types.Rect, from: types.Size, to: types.Size) types.Rect {
     if (from.width == 0 or from.height == 0) return r;
     const sx = @as(f32, @floatFromInt(to.width)) / @as(f32, @floatFromInt(from.width));
     const sy = @as(f32, @floatFromInt(to.height)) / @as(f32, @floatFromInt(from.height));

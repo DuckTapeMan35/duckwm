@@ -2,7 +2,7 @@ const std = @import("std");
 const types = @import("types");
 const wayland = @import("wayland");
 const outputs = @import("outputs.zig");
-const slide = @import("slide.zig");
+const switching = @import("switching.zig");
 
 const wayluck = wayland.client.wayluck;
 const State = @import("state.zig").State;
@@ -29,7 +29,7 @@ pub fn place(
     tx: *wayluck.WmTransactionV1,
     scene: *wayluck.WmSceneV1,
     o: *const outputs.Output,
-    slid: ?types.Point,
+    start: ?switching.Map,
 ) void {
     var restack = false;
     for (s.outlines.items) |ol| {
@@ -43,8 +43,9 @@ pub fn place(
             outline.obj.place(tx, scene, rect.x, rect.y, @intCast(rect.width), @intCast(rect.height));
             sent.at = .{ .scene = scene, .rect = rect };
         }
-        if (slid) |by| if (coming and slide.on_screen(o, rect)) {
-            outline.obj.startFrom(tx, rect.x + by.x, rect.y + by.y, @intCast(rect.width), @intCast(rect.height));
+        if (start) |from| if (coming and from.moves(o, rect)) {
+            const r = from.of(rect);
+            outline.obj.startFrom(tx, r.x, r.y, @intCast(r.width), @intCast(r.height));
         };
 
         const opaque_ = 0xff000000;

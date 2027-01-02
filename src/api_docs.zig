@@ -1507,7 +1507,7 @@ pub const entries = [_]ApiEntry{
     .{
         .category = "Appearance",
         .name = "set_workspace_slide",
-        .desc = "Set which way workspaces slide when switching between them, moving as set_curve or set_spring says. 'horizontal' brings a later workspace in from the right and an earlier one from the left; 'vertical' from the bottom and the top; 'none' switches at once. Only on wayluck: other backends ignore it.",
+        .desc = "Set which way workspaces slide when switching between them, moving as set_curve or set_spring says. 'horizontal' brings a later workspace in from the right and an earlier one from the left; 'vertical' from the bottom and the top; 'none' switches at once. Going in or out of a nested workspace zooms into or out of its preview instead, unless it's 'none'. Only on wayluck: other backends ignore it.",
         .params = &.{.{ .name = "direction", .typ = "'none'|'horizontal'|'vertical'" }},
         .ret = "nil",
     },

@@ -6,7 +6,7 @@ const outputs = @import("outputs.zig");
 const sharing = @import("sharing.zig");
 const workspaces = @import("workspaces.zig");
 const layers = @import("layers.zig");
-const slide = @import("slide.zig");
+const switching = @import("switching.zig");
 const outlines = @import("outlines.zig");
 
 const wl = wayland.client.wl;
@@ -332,9 +332,9 @@ fn place_all(s: *State, tx: *wayluck.WmTransactionV1) void {
         for (order.items) |st| {
             if (outputs.of(s, st.clip orelse st.frame) == o) on.append(s.allocator, st) catch return;
         }
-        const from = slide.leave(s, tx, o, scene, on.items);
-        place_scene(s, tx, scene, o, on.items, s.fullscreen, from);
-        outlines.place(s, tx, scene, o, from);
+        const start = switching.leave(s, tx, o, scene, on.items);
+        place_scene(s, tx, scene, o, on.items, s.fullscreen, start);
+        outlines.place(s, tx, scene, o, start);
     };
 
     outlines.hide_gone(s, tx);
@@ -359,7 +359,7 @@ pub fn place_scene(
     o: *const outputs.Output,
     states: []const types.WindowState,
     fullscreen: ?types.WindowHandle,
-    slid: ?types.Point,
+    start: ?switching.Map,
 ) void {
     // Those of them wayluck has there, as it stacks them.
     var now: std.ArrayListUnmanaged(*Window) = .empty;
@@ -369,11 +369,7 @@ pub fn place_scene(
         const at = wp.*.sent.at orelse continue;
         if (at.scene == scene and find(states, wp.*.handle) != null) now.append(s.allocator, wp.*) catch return;
     }
-    std.mem.sort(*Window, now.items, {}, struct {
-        fn lt(_: void, a: *Window, b: *Window) bool {
-            return a.sent.at.?.order < b.sent.at.?.order;
-        }
-    }.lt);
+    std.mem.sort(*Window, now.items, {}, below);
 
     var i: usize = 0;
     var restack = false;
@@ -385,12 +381,17 @@ pub fn place_scene(
             restack = i >= now.items.len or now.items[i] != w or !std.meta.eql(w.sent.at.?.rect, rect);
             i += 1;
         }
-        const enters = slide.enters(w, scene) and slide.on_screen(o, rect);
+        const coming = switching.enters(w, scene);
         place_window(s, tx, scene, w, rect, st, fullscreen == st.handle, restack);
-        if (slid) |by| if (enters) {
-            w.obj.startFrom(tx, rect.x + by.x, rect.y + by.y, @intCast(rect.width), @intCast(rect.height));
+        if (start) |from| if (coming and from.moves(o, rect)) {
+            const r = from.of(rect);
+            w.obj.startFrom(tx, r.x, r.y, @intCast(r.width), @intCast(r.height));
         };
     }
+}
+
+pub fn below(_: void, a: *Window, b: *Window) bool {
+    return a.sent.at.?.order < b.sent.at.?.order;
 }
 
 /// Where st puts its window, relative to o's corner: core's rect is the

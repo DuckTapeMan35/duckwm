@@ -7,7 +7,7 @@ const settings = @import("settings.zig");
 const output = @import("output.zig");
 const groups = @import("groups.zig");
 const subscriptions = @import("subscriptions.zig");
-const slide = @import("slide.zig");
+const switching = @import("switching.zig");
 
 const WM = core.WM;
 const Graph = graph_mod.Graph;
@@ -216,7 +216,7 @@ fn apply_scene(wm: *WM) !void {
     var fullscreen: ?types.WindowHandle = null;
     for (wm.outputs.items) |o| {
         const g = output.visible(wm, o);
-        if (slide.show(wm, o, g)) |from| wm.backend.slide_in(o.id, from);
+        if (switching.show(wm, o, g)) |how| wm.backend.switching(o.id, how);
         try compute_scene(wm, g);
         if (fullscreen == null) {
             if (fullscreen_in(g)) |n| {
@@ -306,7 +306,7 @@ fn compute_nodes(
                 if (!preview_visible(wm, node)) continue;
                 const r = if (node.floating) floating_rect(node) else tiled_rect(g, node, work, origin, view);
                 const tiled = !node.floating;
-                if (tiled and !overlaps(r, out)) continue;
+                if (tiled and !in_scene(r, out, screen)) continue;
                 try wm.scene.append(wm.allocator, .{
                     .handle = node.preview_window.?,
                     .frame = r,
@@ -440,6 +440,17 @@ fn tiled_rect(g: *const Graph, node: *const Node, work: types.Rect, origin: type
         .y = y0 + @as(i32, @intCast(gap_top)),
         .width = @max(1, w -| gap_left -| gap_right),
         .height = @max(1, h -| gap_top -| gap_bottom),
+    };
+}
+
+pub fn on_screen(wm: *WM, g: *const Graph, r: types.Rect) types.Rect {
+    const work = output.work_area_of(wm, g);
+    const v = view_of(g, work);
+    return .{
+        .x = work.x + scaled(r.x - work.x - v.pan_x, v.z),
+        .y = work.y + scaled(r.y - work.y - v.pan_y, v.z),
+        .width = @intCast(@max(1, scaled(@intCast(r.width), v.z))),
+        .height = @intCast(@max(1, scaled(@intCast(r.height), v.z))),
     };
 }
 

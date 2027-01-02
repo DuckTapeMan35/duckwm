@@ -363,10 +363,10 @@ pub const Backend = struct {
         scene.draw_borders(self, @intCast(handle), colors, width, size);
     }
 
-    pub fn slide_in(self: *Backend, id: u32, from: types.Side) void {
+    pub fn switching(self: *Backend, id: u32, how: types.Switch) void {
         _ = self;
         _ = id;
-        _ = from;
+        _ = how;
     }
 
     /// Bring the screen in line with states, sending only what changed.

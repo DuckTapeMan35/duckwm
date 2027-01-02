@@ -967,23 +967,23 @@ test "switching workspaces slides the new one in from its side, as set_workspace
     const M = types.mod.super;
     const b = h.backend();
     h.map(1);
-    try std.testing.expectEqual(null, b.slid_from);
+    try std.testing.expectEqual(null, b.switched);
 
     h.key(M, "2");
-    try std.testing.expectEqual(.right, b.slid_from);
+    try std.testing.expectEqual(types.Switch{ .slide = .right }, b.switched.?);
     h.key(M, "1");
-    try std.testing.expectEqual(.left, b.slid_from);
+    try std.testing.expectEqual(types.Switch{ .slide = .left }, b.switched.?);
 
     h.wm.workspace_slide = .vertical;
     h.key(M, "2");
-    try std.testing.expectEqual(.bottom, b.slid_from);
+    try std.testing.expectEqual(types.Switch{ .slide = .bottom }, b.switched.?);
     h.key(M, "1");
-    try std.testing.expectEqual(.top, b.slid_from);
+    try std.testing.expectEqual(types.Switch{ .slide = .top }, b.switched.?);
 
     h.wm.workspace_slide = .none;
-    b.slid_from = null;
+    b.switched = null;
     h.key(M, "2");
-    try std.testing.expectEqual(null, b.slid_from);
+    try std.testing.expectEqual(null, b.switched);
 }
 
 test "a fullscreen window sent to a workspace is tiled there with the others" {
@@ -1035,4 +1035,47 @@ test "a group off screen keeps its outline, a screen away" {
     h.key(M, "h");
     try std.testing.expectEqual(1, b.outlines.items.len);
     try std.testing.expect(b.outlines.items[0].rect.x >= before.x + 1900);
+}
+
+test "going in and out of a nested workspace zooms between its preview and the screen" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    const b = h.backend();
+    h.map(1);
+    h.key(M, "w");
+    h.key(M, "l");
+    h.key(M, "e");
+    const in = b.switched.?.zoom;
+    try std.testing.expect(in.in);
+    try std.testing.expect(in.small.width < in.full.width / 2);
+
+    h.map(2);
+    h.key(M, "Escape");
+    const out = b.switched.?.zoom;
+    try std.testing.expect(!out.in);
+    try std.testing.expectEqual(in.preview, out.preview);
+    try std.testing.expect(b.frame_of(out.preview) != null);
+
+    h.wm.workspace_slide = .none;
+    b.switched = null;
+    h.key(M, "e");
+    try std.testing.expectEqual(null, b.switched);
+}
+
+test "a preview off screen stays in the scene, as windows do" {
+    var h = try Harness.init(std.testing.allocator, harness.default_config);
+    defer h.deinit();
+    const M = types.mod.super;
+    const b = h.backend();
+    for (0..4) |_| h.key(M | types.mod.shift, "n");
+    h.map(1);
+    h.key(M, "w");
+    h.key(M, "l");
+    h.key(M, "e");
+    const preview = b.switched.?.zoom.preview;
+    h.key(M, "Escape");
+    h.key(M, "h");
+    try std.testing.expect(b.frame_of(1).?.x >= 0);
+    try std.testing.expect(b.frame_of(preview).?.x >= 1900);
 }

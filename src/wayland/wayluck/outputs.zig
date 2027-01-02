@@ -16,7 +16,7 @@ pub const Output = struct {
     /// What bars and panels leave of it (null: all of it).
     usable: ?types.Rect = null,
     scene: ?*wayluck.WmSceneV1 = null,
-    slide: ?types.Side = null,
+    switching: ?types.Switch = null,
     sent: Sent = .{},
 };
 

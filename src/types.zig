@@ -423,5 +423,20 @@ pub const BorderColors = struct { top: u32, bottom: u32, left: u32, right: u32 }
 
 pub const Side = enum { top, bottom, left, right };
 
+/// How a workspace takes another's place on screen.
+pub const Switch = union(enum) {
+    /// The new one comes in from this side.
+    slide: Side,
+    /// Into a nested one, or back out of it.
+    zoom: struct {
+        in: bool,
+        preview: WindowHandle,
+        /// Where the preview draws the nested one, in its own pixels, and
+        /// where that is on screen while it's shown.
+        small: Rect,
+        full: Rect,
+    },
+};
+
 /// Where to blur behind a window: where its client asks, behind all of it, or nowhere.
 pub const Blur = enum { client, on, off };
