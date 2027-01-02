@@ -48,7 +48,7 @@ pub fn leave(
     };
     it = s.windows.valueIterator();
     while (it.next()) |w| if (leaving(s, o, scene, w.*)) |r| {
-        w.*.obj.leaveTo(tx, r.x - by.x, r.y - by.y, @intCast(r.width), @intCast(r.height));
+        w.*.obj.leaveTo(tx, r.x - by.x, r.y - by.y, @intCast(r.width), @intCast(r.height), 0);
         w.*.sent.at = null;
     };
     drawn = s.drawn_outlines.valueIterator();

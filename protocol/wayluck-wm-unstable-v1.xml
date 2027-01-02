@@ -694,16 +694,18 @@
 
     <request name="leave_to">
       <description summary="hide a window, drawn moving away">
-        Drawn moving to this rectangle, relative to its scene, below the
-        scene's windows, then hidden; at once if it isn't animated. Placed
-        there again on its way, it goes from where it's drawn. It fails the
-        transaction if a size isn't positive.
+        Drawn moving to this rectangle, relative to its scene, then hidden;
+        at once if it isn't animated. Meanwhile it's above or below the
+        windows still in the scene, and above those told to leave before
+        it. Placed there again on its way, it goes from where it's drawn.
+        It fails the transaction if a size isn't positive.
       </description>
       <arg name="transaction" type="object" interface="wayluck_wm_transaction_v1"/>
       <arg name="x" type="int"/>
       <arg name="y" type="int"/>
       <arg name="width" type="int"/>
       <arg name="height" type="int"/>
+      <arg name="above" type="uint" summary="1: above, 0: below"/>
     </request>
 
     <event name="title">
